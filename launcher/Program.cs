@@ -8,8 +8,8 @@ using System.Reflection;
 [assembly: AssemblyProduct("DeltaMap 战术地图")]
 [assembly: AssemblyDescription("轻量化三角洲全面战场地图编辑工具")]
 [assembly: AssemblyCompany("JDI")]
-[assembly: AssemblyVersion("1.2.3.0")]
-[assembly: AssemblyFileVersion("1.2.3.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyFileVersion("1.3.0.0")]
 
 internal static class Program
 {
@@ -67,6 +67,12 @@ internal static class Program
             "index.html",
             "app.js",
             Path.Combine("assets", "data", "map_mgjcq.js"),
+            Path.Combine("assets", "data", "map_tjg.js"),
+            Path.Combine("assets", "maps", "map_hdz", "4_0_1.jpg"),
+            "marker-tools.css",
+            Path.Combine("assets", "icons", "q_hsp.png"),
+            Path.Combine("assets", "icons", "q_qxtk.png"),
+            Path.Combine("assets", "icons", "q_lqqdxc.png"),
             Path.Combine("assets", "maps", "map_pc", "4_0_0.jpg")
         };
         foreach (string relative in required)
@@ -75,11 +81,11 @@ internal static class Program
             if (!File.Exists(path) || new FileInfo(path).Length == 0) return false;
         }
 
-        string mapFolder = Path.Combine(root, "assets", "maps", "map_mgjcq");
+        foreach (string folder in new[] { "map_mgjcq", "map_tjg" })
         for (int x = 0; x < 16; x++)
         for (int y = 0; y < 16; y++)
         {
-            string tile = Path.Combine(mapFolder, "4_" + x + "_" + y + ".jpg");
+            string tile = Path.Combine(root, "assets", "maps", folder, "4_" + x + "_" + y + ".jpg");
             if (!File.Exists(tile) || new FileInfo(tile).Length == 0) return false;
         }
         return true;

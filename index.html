@@ -8,8 +8,8 @@
 <body>
 <div class="app-shell">
   <header class="topbar">
-    <button class="icon-btn mobile-only" id="mapPanelButton" aria-label="地图列表" title="地图列表"><i data-lucide="panel-left"></i></button>
-    <a class="brand" href="#" aria-label="DeltaMap"><span class="brand-mark">Δ</span><span class="brand-copy"><b>DELTAMAP</b><small>战术地图 v1.2.3</small></span></a>
+    <button class="icon-btn" id="mapPanelButton" aria-label="展开或收起地图列表" title="展开或收起地图列表" aria-controls="mapPanel" aria-expanded="true"><i data-lucide="panel-left"></i></button>
+    <a class="brand" href="#" aria-label="DeltaMap"><span class="brand-mark">Δ</span><span class="brand-copy"><b>DELTAMAP</b><small>战术地图 v1.3.0</small></span></a>
     <div class="topbar-divider"></div><div class="map-heading"><span class="mode-label">全面战场</span><strong id="currentMapTitle">攀升</strong></div>
     <div class="save-state" id="saveState" aria-live="polite"><span class="save-dot"></span><span>已保存</span></div>
     <div class="topbar-actions">
@@ -26,7 +26,7 @@
     </div>
   </header>
   <aside class="map-panel" id="mapPanel">
-    <div class="panel-header"><div><span class="eyebrow">TACTICAL DATA</span><h1>战场工具</h1></div><button class="icon-btn mobile-only" id="closeMapPanel" aria-label="关闭"><i data-lucide="x"></i></button></div>
+    <div class="panel-header"><h1>战场工具</h1><button class="icon-btn mobile-only" id="closeMapPanel" aria-label="关闭"><i data-lucide="x"></i></button></div>
     <div class="side-tabs" role="tablist">
       <button class="active" data-panel-tab="maps" role="tab" aria-selected="true"><i data-lucide="map"></i><span>地图</span></button>
       <button data-panel-tab="layers" role="tab" aria-selected="false"><i data-lucide="layers-3"></i><span>图层</span></button>
@@ -53,29 +53,49 @@
     <canvas id="mapCanvas"></canvas><canvas id="drawCanvas"></canvas>
     <div class="loading-state" id="loadingState"><span class="spinner"></span><span>正在载入地图</span></div>
     <div class="tool-rail" id="toolRail" aria-label="绘图工具">
-      <button class="tool-btn active" data-tool="hand" aria-label="移动地图" title="移动地图"><i data-lucide="hand"></i></button><span class="rail-divider"></span>
-      <button class="tool-btn" data-tool="pen" aria-label="画笔" title="画笔"><i data-lucide="pencil"></i></button>
+      <button class="tool-btn active" data-tool="hand" aria-label="选择与移动" title="选择与移动 (1) · 空格拖动地图"><i data-lucide="hand"></i></button><span class="rail-divider"></span>
+      <button class="tool-btn" data-tool="pen" aria-label="画笔" title="画笔 (2)"><i data-lucide="pencil"></i></button>
       <button class="tool-btn" data-tool="line" aria-label="直线" title="直线"><i data-lucide="minus"></i></button>
-      <button class="tool-btn" data-tool="arrow" aria-label="箭头" title="箭头"><i data-lucide="move-up-right"></i></button>
+      <button class="tool-btn" data-tool="arrow" aria-label="箭头" title="箭头 (3) · Shift 锁定方向"><i data-lucide="move-up-right"></i></button>
       <button class="tool-btn measure-tool" data-tool="measure" aria-label="测量水平距离" title="测量地图平面上的水平距离"><i data-lucide="ruler"></i><span>水平</span></button>
       <button class="tool-btn" data-tool="rect" aria-label="矩形" title="矩形"><i data-lucide="square"></i></button>
       <button class="tool-btn" data-tool="circle" aria-label="圆形" title="圆形"><i data-lucide="circle"></i></button>
       <button class="tool-btn" data-tool="callout" aria-label="圈定地名" title="圈定地名范围"><i data-lucide="tags"></i></button>
-      <button class="tool-btn" data-tool="marker" aria-label="标记点" title="标记点"><i data-lucide="map-pin"></i></button>
-      <button class="tool-btn" data-tool="unit" aria-label="载具与人员" title="载具与人员"><i data-lucide="truck"></i></button>
+      <button class="tool-btn" data-tool="marker" aria-label="标记点" title="标记点 (4)"><i data-lucide="map-pin"></i></button>
+      <button class="tool-btn" data-tool="unit" aria-label="战术标识" title="战术标识 · 载具、人员与工事"><img src="assets/icons/q_qxtk.png" draggable="false" alt=""></button>
       <button class="tool-btn" data-tool="gadget" aria-label="干员道具" title="干员道具"><i data-lucide="scan-line"></i></button>
-      <button class="tool-btn" data-tool="text" aria-label="文字" title="文字"><i data-lucide="type"></i></button><span class="rail-divider"></span>
-      <button class="tool-btn" data-tool="eraser" aria-label="橡皮擦" title="橡皮擦"><i data-lucide="eraser"></i></button>
+      <button class="tool-btn" data-tool="text" aria-label="文字" title="文字 (5) · 双击已有文字可编辑"><i data-lucide="type"></i></button><span class="rail-divider"></span>
+      <button class="tool-btn" data-tool="eraser" aria-label="橡皮擦" title="橡皮擦 (6)"><i data-lucide="eraser"></i></button>
     </div>
     <div class="unit-palette" id="unitPalette" aria-label="载具与人员标记"></div>
     <div class="unit-palette gadget-palette" id="gadgetPalette" aria-label="干员道具"></div>
-    <div class="style-bar"><div class="color-row" id="colorRow" aria-label="颜色"></div><span class="style-divider"></span><div class="width-control" id="widthControl" aria-label="线宽">
+    <div class="style-bar" id="styleBar">
+      <span id="toolLabel">选择与移动</span>
+      <div class="color-row" id="colorRow" aria-label="颜色"></div><span class="style-divider"></span><div class="width-control" id="widthControl" aria-label="线宽">
       <button data-width="2" aria-label="细线" title="细线"><span style="height:2px"></span></button><button class="active" data-width="5" aria-label="中线" title="中线"><span style="height:5px"></span></button><button data-width="9" aria-label="粗线" title="粗线"><span style="height:9px"></span></button>
-    </div></div>
+      </div>
+      <div id="fontControl" class="font-control" hidden>
+        <button id="smallerText" title="减小字号" aria-label="减小字号">A−</button>
+        <output id="fontValue" aria-label="字号">18</output>
+        <button id="largerText" title="增大字号" aria-label="增大字号">A+</button>
+      </div>
+      <div id="selectionActions" hidden>
+        <button class="icon-btn" id="editText" aria-label="编辑文字" title="编辑文字"><i data-lucide="text-cursor-input"></i></button>
+        <button class="icon-btn" id="duplicateItem" aria-label="复制标注" title="复制标注 (Ctrl+D)"><i data-lucide="copy"></i></button>
+        <button class="icon-btn" id="deleteItem" aria-label="删除标注" title="删除标注 (Delete)"><i data-lucide="trash-2"></i></button>
+      </div>
+    </div>
     <div class="zoom-controls"><button class="icon-btn" id="zoomIn" aria-label="放大" title="放大"><i data-lucide="plus"></i></button><button class="icon-btn" id="zoomOut" aria-label="缩小" title="缩小"><i data-lucide="minus"></i></button><button class="icon-btn" id="fitView" aria-label="适应画布" title="适应画布"><i data-lucide="scan"></i></button></div>
-    <div class="map-meta"><span id="zoomLabel">100%</span><span class="meta-separator"></span><span id="objectCount">0 个标注</span></div>
+    <div class="map-meta"><span id="zoomLabel">100%</span><span class="meta-separator"></span><span id="objectCount">0 个标注</span><span id="toolHint"></span></div>
     <div class="poi-tooltip" id="poiTooltip"><img alt=""><span><b></b><small></small></span></div>
-    <div class="text-editor" id="textEditor"><input id="textInput" maxlength="32" autocomplete="off" placeholder="输入标注文字"><button class="icon-btn" id="confirmText" aria-label="确认"><i data-lucide="check"></i></button></div>
+    <div class="text-editor" id="textEditor" role="group" aria-label="编辑地图文字">
+      <textarea id="textInput" rows="2" maxlength="240" aria-label="标注文字" autocomplete="off" placeholder="输入战术标注"></textarea>
+      <div class="text-actions">
+        <small>Enter 确认 · Shift + Enter 换行</small>
+        <button class="icon-btn" id="cancelText" aria-label="取消编辑" title="取消 (Esc)"><i data-lucide="x"></i></button>
+        <button class="icon-btn" id="confirmText" aria-label="确认文字" title="确认"><i data-lucide="check"></i></button>
+      </div>
+    </div>
     <div class="text-editor callout-editor" id="calloutEditor"><input id="calloutInput" maxlength="24" autocomplete="off" placeholder="输入该区域的地名"><button class="icon-btn" id="confirmCallout" aria-label="确认地名"><i data-lucide="check"></i></button><button class="icon-btn" id="cancelCallout" aria-label="取消"><i data-lucide="x"></i></button></div>
   </div></main>
 </div>
