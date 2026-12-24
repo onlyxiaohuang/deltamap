@@ -6,16 +6,18 @@ const UNIT_TYPES=[
   ['deploy_qxtk','GTQ-35 轻型坦克','地面','q_qxtk'],
   ['deploy_g1bzc','LAV-G1 步战车','地面','lavG1'],
   ['q_lstjp','FSV 轮式突击炮','地面'],
-  ['q_fkc','LAV_AD 防空车','地面'],
+  ['q_fkc','LAV-AA 防空车','地面'],
   ['q_sxzjc','AAV 两栖装甲车','地面'],
   ['q_orvtjc','突击车','地面'],
   ['q_lqqdxc','LSV 两栖全地形车','地面'],
   ['deploy_atvqdxc','ATV 全地形车','地面','atv'],
   ['deploy_losvjpc','轻型战术车','地面','ltv'],
-  ['q_tjzsj','武装直升机','空中'],
+  ['q_tjzsj','突击直升机','空中'],
   ['q_zczsj','侦察直升机','空中'],
+  ['deploy_csv35','CSV-35 运输直升机','空中','transport'],
   ['deploy_yyzsj','鱼鹰运输直升机','空中','osprey'],
   ['deploy_f45azdj','F-45A 战斗机','空中','jet'],
+  ['deploy_ucb9597','UCB-95/97 攻击艇','水上','attackBoat'],
   ['q_cfz','冲锋舟','水上'],
   ['deploy_mtt','摩托艇','水上','jetSki'],
   ['q_hsp','火神炮','工事'],
@@ -34,6 +36,8 @@ const deploymentUnits={
 function unitFor(id){return unitsById.get(deploymentUnits[id]||id)}
 // A 32-unit viewBox is shared by the picker, drag preview and canvas.
 const localSymbols={
+  transport:'M0 -15Q5 -14 5 -6V2L2 5L1 11H6V13H1V15H-1V13H-6V11H-1L-2 5L-5 2V-6Q-5 -14 0 -15Z M-13 -10L-11 -12L-6 -7V-3Z M13 -10L11 -12L6 -7V-3Z M-13 3L-11 5L-6 0V-4Z M13 3L11 5L6 0V-4Z',
+  attackBoat:'M0 -16L7 -7L8 9L5 14H-5L-8 9L-7 -7Z M-4 -4H4V4H-4Z M-1 -3H1V2H-1Z M-5 7H5V10H-5Z',
   // Redrawn from the driver HUD. The even-odd cut-outs separate the turret and wheels.
   m1a4:'M-1.6 -16H1.6V-12H1.1V-3H-1.1V-12H-1.6Z M-3 -9H-6L-9 -7V12L-7 15H-4V13H4V15H7L9 12V-7L6 -9H3V-4L5 -2V8L3 10H-3L-5 8V-2L-3 -4Z M-3 -1H3V7L2 8H-2L-3 7Z M-3 14H3V16H-3Z',
   lavG1:'M-6 -11L-3 -14H3L6 -11V14H-6Z M-3.6 -5V3L-2 6H2L3.6 3V-5H1V-11H-1V-5Z M-1.6 -3H1.6V3H-1.6Z M-3 10H3V12H-3Z M-10 -10H-7.5V-5H-10Z M-10 -3.5H-7.5V1H-10Z M-10 2.5H-7.5V7H-10Z M-10 8.5H-7.5V13H-10Z M10 -10H7.5V-5H10Z M10 -3.5H7.5V1H10Z M10 2.5H7.5V7H10Z M10 8.5H7.5V13H10Z',
@@ -48,7 +52,7 @@ const localSymbols={
 };
 function unitGlyph(item){
   const path=localSymbols[item.icon];
-  return path?`<svg viewBox="-16 -16 32 32" aria-hidden="true"><path d="${path}" fill-rule="evenodd" fill="currentColor" fill-rule="evenodd"/></svg>`:
+  return path?`<svg viewBox="-16 -16 32 32" aria-hidden="true"><path d="${path}" fill-rule="evenodd" fill="currentColor"/></svg>`:
     `<img src="${ICON_ROOT}/${item.icon}.png" draggable="false" alt="">`;
 }
 function iconNote(item){
@@ -61,21 +65,21 @@ const LAYERS=[{id:'boundary',name:'战区边界',icon:'pentagon'},{id:'objective
 const MAPS=[['pc','攀升','map_pc','map_pc_zl'],['ljd','临界点','map_ljd_pc','map_ljd_zl'],['gc','贯穿','map_gc','map_gc_zl'],['jq','烬区','map_jq','map_jq_zl'],['qhz','堑壕战','map_qhz','map_qhz_zl'],['df','刀锋','map_df','map_df_zl'],['dg','断轨','map_dg','map_dg'],['hdz','风暴眼','map_hdz','map_hdz'],['jzt','金字塔','map_jzt','map_jzt'],['dc','断层','map_dc','map_dc'],['yz','余震','map_yz','map_yz'],['wmsyh','乌姆斯运河','map_wmsyh','map_wmsyh'],['dsc','克劳狄斗兽场','map_dsc','map_dsc'],['mgjcq','摩格旧城区','map_mgjcq','map_mgjcq'],['tjg','天际港','map_tjg','map_tjg']].map(([id,name,folder,occupyFolder])=>({id,name,folder,occupyFolder}));
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],wrap=$("#canvasWrap"),mapCanvas=$("#mapCanvas"),drawCanvas=$("#drawCanvas"),mc=mapCanvas.getContext("2d"),dc=drawCanvas.getContext("2d");
 const MAP_METERS={pc:[2000,2000],ljd:[1263.0958,1263.0958],gc:[1210.631,1226.5868],jq:[1200,1200],qhz:[1200,1200],df:[1140,1140],dg:[1400,1400],hdz:[1744.8202,1744.8202],jzt:[1894.871,1894.871],dc:[1550.1912,1550.1912],yz:[1100,1100],wmsyh:[1894.871,1894.871],dsc:[2000,2000],mgjcq:[992.884375,992.884375],tjg:[2000,2000]};
-let project=load(),current=MAPS.some(m=>m.id===project.currentMap)?project.currentMap:"pc",mode=project.mode==='occupy'?'occupy':'attack',tool="hand",color=COLORS[0],width=5,unitType='person',gadgetType='dataKnife',view={scale:.2,x:0,y:0,fit:.2},pointer=null,draft=null,textPoint=null,pendingCallout=null,history=[],hIndex=-1,saveTimer=0,toastTimer=0,queued=false,fitted=false;const cache=new Map(),poiCache=new Map(),boundaryCache=new Map(),poiIcons=new Map(),deploymentCache=new Map(),poiLoading=new Set();
+let project=load(),current=MAPS.some(m=>m.id===project.currentMap)?project.currentMap:"pc",mode=cleanMode(project.mode),tool="hand",color=COLORS[0],width=5,unitType='person',gadgetType='dataKnife',view={scale:.2,x:0,y:0,fit:.2},pointer=null,draft=null,textPoint=null,pendingCallout=null,history=[],hIndex=-1,saveTimer=0,toastTimer=0,queued=false,fitted=false;const cache=new Map(),poiCache=new Map(),boundaryCache=new Map(),poiIcons=new Map(),poiLoading=new Set();
 function canEdit(){return true}
 function defaultLayers(){return{boundary:true,objective:true,base:true,vehicle:true,supply:false,ammo:false,weapon:true,device:false}}
 function blank(){let drawings={},callouts={};MAPS.forEach(m=>{drawings[m.id]=[];callouts[m.id]=[]});return{version:1,currentMap:"pc",mode:'attack',drawings,callouts,layers:defaultLayers(),stages:{},updatedAt:Date.now()}}
-function load(){try{let p=JSON.parse(localStorage.getItem(KEY));if(!p||p.version!==1||!p.drawings)return blank();p.callouts=p.callouts||{};MAPS.forEach(m=>{if(!Array.isArray(p.drawings[m.id]))p.drawings[m.id]=[];if(!Array.isArray(p.callouts[m.id]))p.callouts[m.id]=[]});p.layers={...defaultLayers(),...(p.layers||{})};p.mode=p.mode==='occupy'?'occupy':'attack';p.stages=p.stages||{};delete p.review;return p}catch{return blank()}}
+function load(){try{let p=JSON.parse(localStorage.getItem(KEY));if(!p||p.version!==1||!p.drawings)return blank();p.callouts=p.callouts||{};MAPS.forEach(m=>{if(!Array.isArray(p.drawings[m.id]))p.drawings[m.id]=[];if(!Array.isArray(p.callouts[m.id]))p.callouts[m.id]=[]});p.layers={...defaultLayers(),...(p.layers||{})};p.mode=cleanMode(p.mode);p.stages=p.stages||{};delete p.review;return p}catch{return blank()}}
 function objects(){return project.drawings[current]}
-function save(now=false){clearTimeout(saveTimer);$("#saveState").classList.add("saving");$("#saveState span:last-child").textContent="保存中";const commit=()=>{project.updatedAt=Date.now();project.currentMap=current;project.mode=mode;try{localStorage.setItem(KEY,JSON.stringify(project));$("#saveState").classList.remove("saving");$("#saveState span:last-child").textContent="已保存"}catch{toast("本地空间不足，请导出战术文件")}};now?commit():saveTimer=setTimeout(commit,220)}
+function save(now=false){battlePanel?.queue();clearTimeout(saveTimer);$("#saveState").classList.add("saving");$("#saveState span:last-child").textContent="保存中";const commit=()=>{project.updatedAt=Date.now();project.currentMap=current;project.mode=mode;try{localStorage.setItem(KEY,JSON.stringify(project));$("#saveState").classList.remove("saving");$("#saveState span:last-child").textContent="已保存"}catch{toast("本地空间不足，请导出战术文件")}};now?commit():saveTimer=setTimeout(commit,220)}
 function snapshot(){history=history.slice(0,hIndex+1);history.push(JSON.stringify(objects()));if(history.length>60)history.shift();hIndex=history.length-1;historyButtons()}
 function resetHistory(){cancelGesture();setSelection();history=[JSON.stringify(objects())];hIndex=0;historyButtons()}
 function restore(i){if(i<0||i>=history.length||!canEdit())return;hideText();cancelGesture();setSelection();hIndex=i;project.drawings[current]=JSON.parse(history[i]);draw();historyButtons();counts();save()}
 function historyButtons(){$("#undoButton").disabled=hIndex<=0;$("#redoButton").disabled=hIndex>=history.length-1}
-function list(){$("#mapList").innerHTML=MAPS.map((m,i)=>`<button class="map-item${m.id===current?' active':''}" data-map="${m.id}"><span class="map-index">${String(i+1).padStart(2,'0')}</span><span class="map-info"><b>${m.name}${m.id==='tjg'?'<em>新图</em>':''}</b><small>PC · ${mode==='occupy'?'占领模式':'攻防模式'}</small></span><span class="item-count">${project.drawings[m.id].length||''}</span></button>`).join('')}
+function list(){$("#mapList").innerHTML=MAPS.map((m,i)=>`<button class="map-item${m.id===current?' active':''}" data-map="${m.id}"><span class="map-index">${String(i+1).padStart(2,'0')}</span><span class="map-info"><b>${m.name}${m.id==='tjg'?'<em>新图</em>':''}</b><small>PC · ${mode==='king'?BattleTables.status(m.id):modeName[mode]+'模式'}</small></span><span class="item-count">${project.drawings[m.id].length||''}</span></button>`).join('')}
 function counts(){$("#objectCount").textContent=`${objects().length} 个标注`;$$('.map-item').forEach(e=>e.querySelector('.item-count').textContent=project.drawings[e.dataset.map].length||'')}
-function switchMap(id){if(id===current)return closePanel();commitText();cancelCallout();current=id;project.currentMap=id;$("#currentMapTitle").textContent=MAPS.find(m=>m.id===id).name;$$('.map-item').forEach(e=>e.classList.toggle('active',e.dataset.map===id));fitted=false;fit();resetHistory();counts();renderCalloutList();loadPois(id);save(true);closePanel();$("#loadingState").classList.remove('hidden')}
-function switchMode(next){if(next===mode)return;commitText();cancelGesture();cancelCallout();mode=next;project.mode=mode;$$('#modeSwitch button').forEach(button=>button.classList.toggle('active',button.dataset.mode===mode));list();$("#loadingState").classList.remove('hidden');loadPois(current);queue();save(true)}
+function switchMap(id){clearFocus();if(id===current)return closePanel();commitText();cancelCallout();current=id;project.currentMap=id;$("#currentMapTitle").textContent=MAPS.find(m=>m.id===id).name;$$('.map-item').forEach(e=>e.classList.toggle('active',e.dataset.map===id));fitted=false;fit();resetHistory();counts();renderCalloutList();loadPois(id);save(true);closePanel();$("#loadingState").classList.remove('hidden')}
+function switchMode(next){if(next===mode)return;clearFocus();commitText();cancelGesture();cancelCallout();mode=next;project.mode=mode;$$('#modeSwitch button').forEach(button=>button.classList.toggle('active',button.dataset.mode===mode));list();$("#loadingState").classList.remove('hidden');loadPois(current);queue();save(true)}
 function resize(){
   const autoFit=!fitted||Math.abs(view.scale-view.fit)<.0001;
   const previousWidth=parseFloat(mapCanvas.style.width),previousHeight=parseFloat(mapCanvas.style.height);
@@ -104,12 +108,95 @@ function extractStage(source,info){let records=flatten(source),seen=new Set(),it
 function combineStageSets(sets){let itemSeen=new Set(),polygonSeen=new Set(),items=[],boundaries={map:[],regions:[],objectives:[]};sets.forEach(set=>{set.items.forEach(item=>{let key=`${item.icon}:${item.name}:${Math.round(item.x)}:${Math.round(item.y)}`;if(!itemSeen.has(key)){itemSeen.add(key);items.push(item)}});Object.keys(boundaries).forEach(type=>set.boundaries[type].forEach(polygon=>{let first=polygon.points[0]||{},key=`${type}:${polygon.points.length}:${Math.round(first.x||0)}:${Math.round(first.y||0)}`;if(!polygonSeen.has(key)){polygonSeen.add(key);boundaries[type].push(polygon)}}))});return{items,boundaries}}
 const poiKey=id=>`${id}:${mode}`;
 function stageIndex(){let key=poiKey(current);if(!poiCache.has(key))return 0;let count=(poiCache.get(key)||[]).length,index=Math.max(0,Math.min(count-1,Number(project.stages[key])||0));project.stages[key]=index;return index}
-function currentPois(){let sets=poiCache.get(poiKey(current))||[];return sets[stageIndex()]||[]}
+const comparisons=new Set();
+function displayKey(){
+  const key=poiKey(current);
+  return mode==='attack'&&comparisons.has(current)&&vehicleTables.has(key+'-ref')?key+'-ref':key;
+}
+function currentPois(){let sets=poiCache.get(displayKey())||[];return sets[stageIndex()]||[]}
 function currentBoundaries(){let sets=boundaryCache.get(poiKey(current))||[];return sets[stageIndex()]||{map:[],regions:[],objectives:[]}}
-function renderStage(){let sets=poiCache.get(poiKey(current))||[],count=sets.length,index=stageIndex(),items=sets[index]||[],names=[...new Set(items.filter(item=>item.category==='objective').map(item=>item.name.replace(/^据点/,'')))],label=index===0?'全部据点':names.length?`据点 ${names.join(' / ')}`:count>1?`阶段 ${index}`:'全图';$("#stageLabel").textContent=poiLoading.has(current)?'载入中':label;$("#stageSwitch").classList.toggle('disabled',count<=1);$("#prevStage").disabled=count<=1;$("#nextStage").disabled=count<=1}
-function changeStage(delta){let sets=poiCache.get(poiKey(current))||[],count=sets.length;if(count<=1)return;let key=poiKey(current);project.stages[key]=(stageIndex()+delta+count)%count;renderStage();renderLayers();draw();save()}
+const modeName={attack:'攻防',occupy:'占领',king:'胜者为王'};
+function cleanMode(m){return m==='king'||m==='occupy'?m:'attack'}
+const vehicleTables=new Map();
+const noGroups=[];
+let battlePanel,spotTimer;
+function clearFocus(){$('#focusSpot').hidden=true;clearTimeout(spotTimer)}
+function focusWorld(point){
+  if(!point||!Number.isFinite(point.x+point.y))return;
+  closePanel();clearFocus();
+  if(tool==='gadget'||tool==='unit')select('hand');
+  view.scale=Math.max(view.fit*2.1,view.scale);
+  view.x=wrap.clientWidth/2-point.x*view.scale;
+  view.y=wrap.clientHeight/2-point.y*view.scale;
+  clamp();queue();
+  const spot=$('#focusSpot'),p=w2s(point);
+  spot.style.left=p.x+'px';spot.style.top=p.y+'px';spot.hidden=false;
+  spotTimer=setTimeout(clearFocus,3500);
+}
+function attachBattlePanel(){
+  battlePanel=BattlePanel.attach({
+    state:()=>({id:current,name:MAPS.find(m=>m.id===current).name,mode,stage:stageIndex(),
+      groups:vehicleTables.get(displayKey())||noGroups,loading:poiLoading.has(current),
+      comparable:mode==='attack'&&vehicleTables.has(poiKey(current)+'-ref'),reference:displayKey()!==poiKey(current),
+      pois:currentPois(),objects:objects(),callouts:project.callouts[current],meters:MAP_METERS[current]}),
+    compare(){
+      if(mode!=='attack'||!vehicleTables.has(poiKey(current)+'-ref'))return;
+      if(!comparisons.delete(current))comparisons.add(current);
+      clearFocus();renderStage();renderLayers();refreshRecommendations();draw();
+    },
+    stage:setStage,focus:focusWorld,units:UNIT_TYPES,unitFor,glyph:unitGlyph,iconNote,canEdit,
+    commit:commitText,choose(id){
+      if(!canEdit())return;
+      select('unit');$('#unitPalette [data-group="全部"]').click();
+      unitType=id;refreshRecommendations();updateStyleBar();$('#unitPalette').classList.remove('open');closePanel();
+      toast('点击地图放置'+unitFor(id).name);
+    }
+  });
+  $('#stageHome').onclick=()=>setStage(0);
+  for(const name of ['wheel','pointerdown'])drawCanvas.addEventListener(name,clearFocus,{passive:true});
+  $('#fitView').addEventListener('click',clearFocus);
+  $('#zoomIn').addEventListener('click',clearFocus);
+  $('#zoomOut').addEventListener('click',clearFocus);
+  window.addEventListener('resize',clearFocus);
+}
+function renderStage(){
+  const idx=stageIndex(),count=(poiCache.get(poiKey(current))||[]).length;
+  const group=vehicleTables.get(poiKey(current))?.[idx-1];
+  const loading=poiLoading.has(current),disabled=count<=2;
+  $('#stageLabel').textContent=loading?'载入中':!count||count===1?'暂无模式资料':disabled?'全图':group?.label||'全部阶段';
+  $('#stageSwitch').classList.toggle('disabled',disabled);
+  $('#prevStage').disabled=disabled;$('#nextStage').disabled=disabled;
+  $('.mode-label').textContent=modeName[mode];
+  const source=$('.layer-source span');
+  if(source)source.textContent=mode==='king'?BattleTables.status(current):displayKey()!==poiKey(current)?'攻防 · 社区对照':'腾讯地图与版本调整';
+  battlePanel?.queue();
+}
+function setStage(index){
+  if(!canEdit())return;
+  const key=poiKey(current),count=poiCache.get(key)?.length||0;
+  if(index<0||index>=count||index===stageIndex())return;
+  clearFocus();project.stages[key]=index;
+  renderStage();renderLayers();refreshRecommendations();draw();save();
+}
+function changeStage(delta){
+  const count=poiCache.get(poiKey(current))?.length||0;
+  if(count>2)setStage((stageIndex()+delta+count)%count);
+}
+function cacheStages(key,stageSets,groups){
+  const sets=[combineStageSets(stageSets),...stageSets];
+  poiCache.set(key,sets.map(set=>set.items));
+  boundaryCache.set(key,sets.map(set=>set.boundaries));
+  vehicleTables.set(key,groups);
+}
 function loadPois(id){
-  if(poiCache.has(poiKey(id))){renderLayers();renderStage();refreshRecommendations();draw();return}
+  const key=poiKey(id);
+  if(poiCache.has(key)){renderLayers();renderStage();refreshRecommendations();draw();return}
+  if(mode==='king'){
+    const records=window.KingMaps?.[id]||[];
+    const groups=BattleTables.prepare(id,'king',records);
+    cacheStages(key,BattleTables.kingStages(records,groups,poiCategory),groups);
+    renderLayers();renderStage();refreshRecommendations();draw();return;
+  }
   if(poiLoading.has(id)){renderLayers();renderStage();refreshRecommendations();return}
   poiLoading.add(id);renderLayers();renderStage();refreshRecommendations();
   const script=document.createElement('script');
@@ -119,15 +206,20 @@ function loadPois(id){
     for(const variant of ['attack','occupy']){
       const key=id+':'+variant,source=window[id+'_pc'+(variant==='occupy'?'_s':'')];
       try{
-        if(!info||!Array.isArray(source?.mapArticle))throw new Error('missing');
-        const stages=source.mapArticle.some(Array.isArray)?source.mapArticle:[source.mapArticle];
+        if(!info||!Array.isArray(source?.mapArticle))throw new Error('未找到点位记录');
+        const stages=variant==='attack'&&source.mapArticle.some(Array.isArray)?source.mapArticle:[source.mapArticle];
         const stageSets=stages.map(stage=>extractStage(stage,info));
-        const sets=[combineStageSets(stageSets),...stageSets];
-        poiCache.set(key,sets.map(set=>set.items));
-        boundaryCache.set(key,sets.map(set=>set.boundaries));
-        deploymentCache.set(key,flatten(source.deploy).map(row=>row.icon==='deploy_atvqdxc'&&row.name?.includes('两栖')?'q_lqqdxc':row.icon));
-      }catch{
-        poiCache.set(key,[[]]);boundaryCache.set(key,[]);
+        const groups=BattleTables.prepare(id,variant,VehicleData.parse(source,info,variant,gameToWorld));
+        const alternate=variant==='attack'&&window.AttackReference?.[id];
+        if(alternate&&alternate.length===groups.length){
+          const refs=groups.map((g,i)=>({...g,rows:alternate[i]}));
+          const layers=stageSets.map((set,i)=>({...set,items:BattleTables.placeSpawns(set.items,refs[i].rows)}));
+          cacheStages(key+'-ref',layers,refs);
+        }
+        for(const [i,set] of stageSets.entries())set.items=BattleTables.placeSpawns(set.items,groups[i].rows);
+        cacheStages(key,stageSets,groups);
+      }catch(error){
+        console.warn('地图点位读取失败',key,error);
         if(key===poiKey(current))toast('无法读取当前模式的点位数据');
       }
     }
@@ -137,7 +229,8 @@ function loadPois(id){
   };
   document.head.appendChild(script);
 }
-function renderLayers(){let items=currentPois(),boundaries=currentBoundaries(),loading=poiLoading.has(current);$("#layerSummary").textContent=loading?'正在载入点位':`${items.length} 个官方点位`;$("#layerList").innerHTML=LAYERS.map(layer=>{let count=layer.id==='boundary'?boundaries.map.length+boundaries.regions.length:items.filter(item=>item.category===layer.id).length,unit=layer.id==='boundary'?' 个区域':' 个点位',enabled=project.layers[layer.id];return`<button class="layer-item${enabled?' enabled':''}" data-layer="${layer.id}"><span class="layer-symbol">${layerSymbols[layer.id]?`<img src="${ICON_ROOT}/${layerSymbols[layer.id]}.png" alt="" draggable="false">`:`<i data-lucide="${layer.icon}"></i>`}</span><span class="layer-copy"><b>${layer.name}</b><small>${loading?'载入中':count+unit}</small></span><span class="layer-toggle"></span></button>`}).join('');window.lucide?.createIcons();let all=LAYERS.every(layer=>project.layers[layer.id]);$("#toggleAllLayers").textContent=all?'全部隐藏':'全部显示'}
+
+function renderLayers(){let items=currentPois(),boundaries=currentBoundaries(),loading=poiLoading.has(current);$("#layerSummary").textContent=loading?'正在载入点位':`${items.length} 个${mode==='king'?'参考':'地图'}点位`;$("#layerList").innerHTML=LAYERS.map(layer=>{let count=layer.id==='boundary'?boundaries.map.length+boundaries.regions.length:items.filter(item=>item.category===layer.id).length,unit=layer.id==='boundary'?' 个区域':' 个点位',enabled=project.layers[layer.id];return`<button class="layer-item${enabled?' enabled':''}" data-layer="${layer.id}"><span class="layer-symbol">${layerSymbols[layer.id]?`<img src="${ICON_ROOT}/${layerSymbols[layer.id]}.png" alt="" draggable="false">`:`<i data-lucide="${layer.icon}"></i>`}</span><span class="layer-copy"><b>${layer.name}</b><small>${loading?'载入中':count+unit}</small></span><span class="layer-toggle"></span></button>`}).join('');window.lucide?.createIcons();let all=LAYERS.every(layer=>project.layers[layer.id]);$("#toggleAllLayers").textContent=all?'全部隐藏':'全部显示'}
 function escapeHtml(value){let node=document.createElement('span');node.textContent=String(value||'');return node.innerHTML}
 function renderCalloutList(){let callouts=project.callouts[current]||[],allAreasHidden=callouts.length&&callouts.every(item=>item.showArea===false),allNamesHidden=callouts.length&&callouts.every(item=>item.showName===false),allHidden=allAreasHidden&&allNamesHidden;$("#calloutList").innerHTML=callouts.length?callouts.map(item=>`<article class="callout-item" data-callout-id="${item.id}"><div class="callout-item-head"><span class="callout-dot"></span><b>${escapeHtml(item.name)}</b><button class="callout-delete" data-callout-action="delete" title="删除地名"><i data-lucide="trash-2"></i></button></div><div class="callout-switches"><button class="callout-switch${item.showArea!==false?' enabled':''}" data-callout-action="area">范围</button><button class="callout-switch${item.showName!==false?' enabled':''}" data-callout-action="name">名称</button></div></article>`).join(''):'<div class="callout-empty">当前地图还没有地名<br>使用画布左侧的地名工具圈定</div>';$("#toggleAllCalloutAreas").textContent=allAreasHidden?'显示全部范围':'关闭全部范围';$("#toggleAllCalloutNames").textContent=allNamesHidden?'显示全部名称':'关闭全部名称';$("#toggleAllCallouts").textContent=allHidden?'显示所有地名':'关闭所有地名';[$("#toggleAllCalloutAreas"),$("#toggleAllCalloutNames"),$("#toggleAllCallouts")].forEach(button=>button.disabled=!callouts.length);window.lucide?.createIcons()}
 function getPoiIcon(name){
@@ -157,6 +250,7 @@ function drawUnit(ctx,o){
   const item=unitFor(o.unit);if(!item)return;
   const {x,y}=w2s(o.points[0]),size=unitSize(o),path=localSymbols[item.icon];
   ctx.save();ctx.translate(x,y);
+  ctx.fillStyle=o.color||'#efefef';
   ctx.shadowColor='#000';ctx.shadowBlur=3;
   if(path){
     ctx.save();ctx.scale(size/32,size/32);
@@ -181,8 +275,9 @@ function unitSize(o){return o.width>=9?34:o.width<=2?16:24}
 function renderPolygons(ctx,polygons,{stroke,fill,dash=[],lineWidth=1.5}){ctx.save();ctx.strokeStyle=stroke;ctx.fillStyle=fill;ctx.lineWidth=lineWidth;ctx.lineJoin='round';ctx.setLineDash(dash);polygons.forEach(polygon=>{if(polygon.points.length<3)return;ctx.beginPath();polygon.points.forEach((point,index)=>{let p=w2s(point);index?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y)});ctx.closePath();if(fill)ctx.fill();ctx.stroke()});ctx.restore()}
 function drawBoundaries(ctx){let data=currentBoundaries();if(project.layers.boundary){renderPolygons(ctx,data.map,{stroke:'rgba(213,242,73,.72)',fill:'rgba(213,242,73,.018)',dash:[9,6],lineWidth:1.8});renderPolygons(ctx,data.regions,{stroke:'rgba(201,240,74,.48)',fill:'rgba(201,240,74,.028)',dash:[5,5],lineWidth:1.3})}if(project.layers.objective)renderPolygons(ctx,data.objectives,{stroke:'rgba(255,255,255,.72)',fill:'rgba(255,255,255,.05)',lineWidth:1.5})}
 function poiSize(){return Math.round(Math.min(30,Math.max(14,18*view.scale/.18)))}
-function drawPois(ctx){let items=currentPois(),r=wrap.getBoundingClientRect(),size=poiSize();items.forEach(item=>{if(!project.layers[item.category])return;let p=w2s(item);if(p.x<-24||p.y<-24||p.x>r.width+24||p.y>r.height+24)return;let icon=getPoiIcon(item.icon);if(icon.state==='ready'){ctx.save();ctx.shadowColor='#000a';ctx.shadowBlur=4;drawSymbol(ctx,icon.image,p.x,p.y,size);ctx.restore()}else{ctx.beginPath();ctx.arc(p.x,p.y,4,0,Math.PI*2);ctx.fillStyle='#d5f249';ctx.fill()}})}
-function hoverPoi(event){let tip=$("#poiTooltip");if(tool!=='hand'||pointer||textPoint||pickObject(pos(event))){tip.classList.remove('open');return}let s=pos(event),items=currentPois(),found=null;for(let i=items.length-1;i>=0;i--){let item=items[i];if(!project.layers[item.category])continue;let p=w2s(item);if(Math.hypot(s.x-p.x,s.y-p.y)<poiSize()/2+3){found=item;break}}if(!found){tip.classList.remove('open');return}let layer=LAYERS.find(entry=>entry.id===found.category);tip.querySelector('img').src=`${ICON_ROOT}/${found.icon}.png`;tip.querySelector('b').textContent=found.name;tip.querySelector('small').textContent=layer?.name||'官方点位';tip.style.left=Math.min(wrap.clientWidth-200,s.x+14)+'px';tip.style.top=Math.min(wrap.clientHeight-54,s.y+14)+'px';tip.classList.add('open')}
+function drawPois(ctx){let items=currentPois(),r=wrap.getBoundingClientRect(),size=poiSize();items.forEach(item=>{if(!project.layers[item.category])return;let p=w2s(item);if(p.x<-24||p.y<-24||p.x>r.width+24||p.y>r.height+24)return;if(item.unit){drawUnit(ctx,{unit:item.unit,points:[item],width:size<20?2:5,color:item.side==='attack'?'#82ceff':item.side==='defense'?'#ff958b':'#efefef'});return}let icon=getPoiIcon(item.icon);if(icon.state==='ready'){ctx.save();ctx.shadowColor='#000a';ctx.shadowBlur=4;drawSymbol(ctx,icon.image,p.x,p.y,size);ctx.restore()}else{ctx.beginPath();ctx.arc(p.x,p.y,4,0,Math.PI*2);ctx.fillStyle='#d5f249';ctx.fill()}})}
+function hoverPoi(event){let tip=$("#poiTooltip");if(tool!=='hand'||pointer||textPoint||pickObject(pos(event))){tip.classList.remove('open');return}let s=pos(event),items=currentPois(),found=null;for(let i=items.length-1;i>=0;i--){let item=items[i];if(!project.layers[item.category])continue;let p=w2s(item);if(Math.hypot(s.x-p.x,s.y-p.y)<poiSize()/2+3){found=item;break}}if(!found){tip.classList.remove('open');return}let layer=LAYERS.find(entry=>entry.id===found.category);const source=found.unit?unitFor(found.unit)?.icon:found.icon,img=tip.querySelector('img');
+img.hidden=!source||!!localSymbols[source];if(!img.hidden)img.src=`${ICON_ROOT}/${source}.png`;tip.querySelector('b').textContent=found.name;const faction=found.unit&&({attack:mode==='occupy'?'GTI':'进攻方',defense:mode==='occupy'?'哈夫克':'防守方',both:'双方共用',unknown:'阵营待核'})[found.side];tip.querySelector('small').textContent=[faction,found.condition||layer?.name||'地图点位'].filter(Boolean).join(' · ');tip.style.left=Math.min(wrap.clientWidth-200,s.x+14)+'px';tip.style.top=Math.min(wrap.clientHeight-54,s.y+14)+'px';tip.classList.add('open')}
 function range(w,h){return{minX:Math.max(0,Math.floor((-view.x/view.scale)/TILE)),maxX:Math.min(15,Math.floor(((w-view.x)/view.scale)/TILE)),minY:Math.max(0,Math.floor((-view.y/view.scale)/TILE)),maxY:Math.min(15,Math.floor(((h-view.y)/view.scale)/TILE))}}
 function renderMap(ctx=mc,w,h){let r=wrap.getBoundingClientRect();w=w||r.width;h=h||r.height;ctx.clearRect(0,0,w,h);ctx.save();ctx.fillStyle='#080a08';ctx.fillRect(0,0,w,h);ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';let m=MAPS.find(e=>e.id===current),rg=range(w,h),ready=0,failed=0,requested=0;for(let y=rg.minY;y<=rg.maxY;y++)for(let x=rg.minX;x<=rg.maxX;x++){requested++;let t=tile(m,x,y),sx=view.x+x*TILE*view.scale,sy=view.y+y*TILE*view.scale,s=Math.ceil(TILE*view.scale)+1;if(t.state==='ready'){ready++;ctx.drawImage(t.image,sx,sy,s,s)}else{if(t.state==='error')failed++;ctx.fillStyle=(x+y)%2?'#11140f':'#0f120e';ctx.fillRect(sx,sy,s,s)}}ctx.strokeStyle='#d5f24938';ctx.lineWidth=1;ctx.strokeRect(view.x-.5,view.y-.5,SIZE*view.scale+1,SIZE*view.scale+1);ctx.restore();if(ctx===mc&&requested){
   const loading=$("#loadingState"),unavailable=failed===requested;
@@ -601,8 +696,8 @@ function refreshRecommendations(){
   if(!filter)return;
   const available=new Set();
   const addId=id=>{const item=unitFor(id);if(item)available.add(item.id)};
-  for(const icon of deploymentCache.get(poiKey(current))||[])addId(icon);
-  for(const point of poiCache.get(poiKey(current))?.[0]||[])addId(point.icon);
+  for(const group of vehicleTables.get(displayKey())||[])for(const row of group.rows)addId(row.icon);
+  for(const point of poiCache.get(displayKey())?.[0]||[])addId(point.icon);
   const matches=item=>filter==='本图'?available.has(item.id):filter==='全部'||item.group===filter;
   if(!unitType||!matches(unitFor(unitType))){
     unitType=UNIT_TYPES.find(matches)?.id||null;
@@ -834,11 +929,14 @@ async function png(){let r=wrap.getBoundingClientRect(),m=MAPS.find(e=>e.id===cu
     const name=unitFor(o.unit)?.icon;
     if(name&&!localSymbols[name])wait.push(getPoiIcon(name).promise);
   }
-  for(const item of currentPois())if(project.layers[item.category])wait.push(getPoiIcon(item.icon).promise);
+  for(const item of currentPois())if(project.layers[item.category]){
+    const icon=item.unit?unitFor(item.unit)?.icon:item.icon;
+    if(icon&&!localSymbols[icon])wait.push(getPoiIcon(icon).promise);
+  }
   await Promise.all(wait);
   if(current!==m.id)return toast('地图已切换，请重新导出');let ratio=Math.min(2,devicePixelRatio||1),out=document.createElement('canvas');out.width=Math.round(r.width*ratio);out.height=Math.round(r.height*ratio);let ctx=out.getContext('2d');ctx.scale(ratio,ratio);renderMap(ctx,r.width,r.height);draw(ctx,r.width,r.height,false);ctx.fillStyle='#0a0c09c7';ctx.fillRect(14,14,150,43);ctx.fillStyle='#d5f249';ctx.font='700 11px sans-serif';ctx.fillText('DELTAMAP',25,31);ctx.fillStyle='#f1f4ed';ctx.font='600 13px "Microsoft YaHei",sans-serif';ctx.fillText(m.name,25,49);out.toBlob(blob=>{if(!blob)return toast('导出失败');download(blob,`DeltaMap-${m.name}-${stamp()}.png`);toast('PNG 已导出')},'image/png')}
 function json(){save(true);download(new Blob([JSON.stringify({...project,exportedAt:Date.now()},null,2)],{type:'application/json'}),`DeltaMap-战术方案-${stamp()}.json`);toast('战术文件已导出')}function download(blob,name){let u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1e3)}function stamp(){let n=new Date(),p=v=>String(v).padStart(2,'0');return`${n.getFullYear()}${p(n.getMonth()+1)}${p(n.getDate())}-${p(n.getHours())}${p(n.getMinutes())}`}
-async function importFile(file){if(!canEdit())return;hideText();cancelCallout();try{let p=JSON.parse(await file.text());if(!canEdit())return;if(p.version!==1||!p.drawings)throw 0;let next=blank();MAPS.forEach(m=>{next.drawings[m.id]=Array.isArray(p.drawings[m.id])?p.drawings[m.id]:[];next.callouts[m.id]=Array.isArray(p.callouts?.[m.id])?p.callouts[m.id]:[]});next.layers={...defaultLayers(),...(p.layers||{})};next.stages=p.stages||{};next.mode=p.mode==='occupy'?'occupy':'attack';next.currentMap=MAPS.some(m=>m.id===p.currentMap)?p.currentMap:current;project=next;current=next.currentMap;mode=next.mode;list();$$('#modeSwitch button').forEach(button=>button.classList.toggle('active',button.dataset.mode===mode));$("#currentMapTitle").textContent=MAPS.find(m=>m.id===current).name;resetHistory();counts();renderLayers();renderCalloutList();renderStage();loadPois(current);save(true);fitted=false;fit();toast('战术文件已恢复')}catch{toast('无法读取该战术文件')}}
+async function importFile(file){if(!canEdit())return;hideText();cancelCallout();try{let p=JSON.parse(await file.text());if(!canEdit())return;if(p.version!==1||!p.drawings)throw 0;let next=blank();MAPS.forEach(m=>{next.drawings[m.id]=Array.isArray(p.drawings[m.id])?p.drawings[m.id]:[];next.callouts[m.id]=Array.isArray(p.callouts?.[m.id])?p.callouts[m.id]:[]});next.layers={...defaultLayers(),...(p.layers||{})};next.stages=p.stages||{};next.mode=cleanMode(p.mode);next.currentMap=MAPS.some(m=>m.id===p.currentMap)?p.currentMap:current;project=next;current=next.currentMap;mode=next.mode;list();$$('#modeSwitch button').forEach(button=>button.classList.toggle('active',button.dataset.mode===mode));$("#currentMapTitle").textContent=MAPS.find(m=>m.id===current).name;resetHistory();counts();renderLayers();renderCalloutList();renderStage();loadPois(current);save(true);fitted=false;fit();toast('战术文件已恢复')}catch{toast('无法读取该战术文件')}}
 function reviewTime(seconds){let value=Math.max(0,Number(seconds)||0);return`${String(Math.floor(value/60)).padStart(2,'0')}:${String(value%60).padStart(2,'0')}`}
 function parseReviewTime(value){let parts=String(value||'').trim().split(':').map(Number);return parts.length===2&&parts.every(Number.isFinite)?Math.max(0,parts[0]*60+Math.min(59,parts[1])):0}
 function reviewEscape(value){let node=document.createElement('span');node.textContent=String(value||'');return node.innerHTML}
@@ -852,7 +950,7 @@ function addReviewPoint(){reviewPlayback=null;let minute=reviewNumber('#reviewMi
 function loadReviewPoint(point){$("#reviewMinute").value=Math.floor(point.time/60);$("#reviewSecond").value=point.time%60;$("#reviewStage").value=point.stage||'';$("#reviewNote").value=point.note||'';$("#reviewTimeLabel").textContent=reviewTime(point.time);$("#reviewScrubber").value=point.time;playReviewAt(point.time)}
 function playReviewAt(time){let point=pointForTime(time);reviewPlayback=point;$("#reviewPlayTime").textContent=`回合 ${reviewTime(time)} · 比赛 ${reviewTime((project.review.videoStartSecond||0)+time)}`;$("#reviewActivePoint").textContent=point?`${reviewTime(point.time)} ${point.stage||''} · ${point.units?.length||0} 个单位`:'该时间之前没有分布快照';renderReview();draw()}
 function bindReview(){let syncMeta=()=>{project.review.round=reviewNumber('#reviewRound',99)||1;project.review.attack=$("#reviewAttack").value.trim();project.review.defense=$("#reviewDefense").value.trim();project.review.attackColor=$("#reviewAttackColor").value;project.review.defenseColor=$("#reviewDefenseColor").value;project.review.videoStartSecond=parseReviewTime($("#reviewVideoStart").value);project.review.videoEndSecond=parseReviewTime($("#reviewVideoEnd").value);renderReview();save()};['#reviewRound','#reviewAttack','#reviewDefense','#reviewAttackColor','#reviewDefenseColor','#reviewVideoStart','#reviewVideoEnd'].forEach(id=>$(id).addEventListener('change',syncMeta));['#reviewMinute','#reviewSecond'].forEach(id=>$(id).addEventListener('input',()=>$("#reviewTimeLabel").textContent=reviewTime(reviewNumber('#reviewMinute',99)*60+reviewNumber('#reviewSecond',59))));$("#reviewScrubber").oninput=event=>playReviewAt(Number(event.target.value));$("#exitReviewPlayback").onclick=()=>{reviewPlayback=null;$("#reviewActivePoint").textContent='已退出播放，可继续编辑地图单位';renderReview();draw()};$("#addReviewPoint").onclick=addReviewPoint;$("#reviewTimeline").onclick=event=>{let remove=event.target.closest('[data-delete-review]');if(remove){if(reviewPlayback?.id===remove.dataset.deleteReview)reviewPlayback=null;project.review.points=project.review.points.filter(point=>point.id!==remove.dataset.deleteReview);renderReview();save();draw();return}let entry=event.target.closest('[data-review-id]'),point=entry&&project.review.points.find(item=>item.id===entry.dataset.reviewId);if(point)loadReviewPoint(point)}}
-function bindLayers(){$$('.side-tabs button').forEach(button=>button.onclick=()=>{$$('.side-tabs button').forEach(entry=>{let active=entry===button;entry.classList.toggle('active',active);entry.setAttribute('aria-selected',String(active))});$$('.panel-pane').forEach(pane=>pane.classList.toggle('active',pane.dataset.panelPane===button.dataset.panelTab))});$$('#modeSwitch button').forEach(button=>button.onclick=()=>switchMode(button.dataset.mode));$("#prevStage").onclick=()=>changeStage(-1);$("#nextStage").onclick=()=>changeStage(1);$("#layerList").onclick=event=>{let item=event.target.closest('.layer-item');if(!item)return;project.layers[item.dataset.layer]=!project.layers[item.dataset.layer];renderLayers();draw();save()};$("#toggleAllLayers").onclick=()=>{let enable=!LAYERS.every(layer=>project.layers[layer.id]);LAYERS.forEach(layer=>project.layers[layer.id]=enable);renderLayers();draw();save()};$("#calloutList").onclick=event=>{let entry=event.target.closest('[data-callout-id]'),action=event.target.closest('[data-callout-action]')?.dataset.calloutAction;if(!entry||!action||!canEdit())return;let callouts=project.callouts[current],item=callouts.find(value=>value.id===entry.dataset.calloutId);if(!item)return;if(action==='delete')project.callouts[current]=callouts.filter(value=>value!==item);if(action==='area')item.showArea=item.showArea===false;if(action==='name')item.showName=item.showName===false;renderCalloutList();save();draw()};drawCanvas.addEventListener('pointermove',hoverPoi);drawCanvas.addEventListener('pointerleave',()=>$("#poiTooltip").classList.remove('open'))}
+function bindLayers(){$$('.side-tabs button').forEach(button=>button.onclick=()=>{$$('.side-tabs button').forEach(entry=>{let active=entry===button;entry.classList.toggle('active',active);entry.setAttribute('aria-selected',String(active))});$$('.panel-pane').forEach(pane=>pane.classList.toggle('active',pane.dataset.panelPane===button.dataset.panelTab));battlePanel?.render(true)});$$('#modeSwitch button').forEach(button=>button.onclick=()=>switchMode(button.dataset.mode));$("#prevStage").onclick=()=>changeStage(-1);$("#nextStage").onclick=()=>changeStage(1);$("#layerList").onclick=event=>{let item=event.target.closest('.layer-item');if(!item)return;project.layers[item.dataset.layer]=!project.layers[item.dataset.layer];renderLayers();draw();save()};$("#toggleAllLayers").onclick=()=>{let enable=!LAYERS.every(layer=>project.layers[layer.id]);LAYERS.forEach(layer=>project.layers[layer.id]=enable);renderLayers();draw();save()};$("#calloutList").onclick=event=>{let entry=event.target.closest('[data-callout-id]'),action=event.target.closest('[data-callout-action]')?.dataset.calloutAction;if(!entry||!action||!canEdit())return;let callouts=project.callouts[current],item=callouts.find(value=>value.id===entry.dataset.calloutId);if(!item)return;if(action==='delete')project.callouts[current]=callouts.filter(value=>value!==item);if(action==='area')item.showArea=item.showArea===false;if(action==='name')item.showName=item.showName===false;renderCalloutList();save();draw()};drawCanvas.addEventListener('pointermove',hoverPoi);drawCanvas.addEventListener('pointerleave',()=>$("#poiTooltip").classList.remove('open'))}
 function bind(){
   $('#mapList').onclick=e=>{const item=e.target.closest('.map-item');if(item)switchMap(item.dataset.map)};
   $('#toolRail').onclick=e=>{
@@ -906,5 +1004,5 @@ function init(){
     localStorage.removeItem('deltamap-battle-review-v1');
     localStorage.removeItem('deltamap-review-visible-v2');
   }catch{ /* Storage can be disabled in a local browser session. */ }
-  $("#colorRow").innerHTML=COLORS.map((c,i)=>`<button class="color-swatch${i?'':' active'}" style="--swatch:${c}" data-color="${c}" aria-label="颜色 ${i+1}"></button>`).join('');list();$$('#modeSwitch button').forEach(button=>button.classList.toggle('active',button.dataset.mode===mode));$("#currentMapTitle").textContent=MAPS.find(m=>m.id===current).name;drawCanvas.dataset.tool=tool;resetHistory();counts();bind();bindLayers();bindUnitPalette();bindGadgetPalette();bindCalloutEditor();window.lucide?.createIcons();renderLayers();renderCalloutList();renderStage();loadPois(current);new ResizeObserver(resize).observe(wrap);resize();updateStyleBar()}init();
+  $("#colorRow").innerHTML=COLORS.map((c,i)=>`<button class="color-swatch${i?'':' active'}" style="--swatch:${c}" data-color="${c}" aria-label="颜色 ${i+1}"></button>`).join('');list();$$('#modeSwitch button').forEach(button=>button.classList.toggle('active',button.dataset.mode===mode));$("#currentMapTitle").textContent=MAPS.find(m=>m.id===current).name;drawCanvas.dataset.tool=tool;resetHistory();counts();bind();bindLayers();attachBattlePanel();bindUnitPalette();bindGadgetPalette();bindCalloutEditor();window.lucide?.createIcons();renderLayers();renderCalloutList();renderStage();loadPois(current);new ResizeObserver(resize).observe(wrap);resize();updateStyleBar()}init();
 })();

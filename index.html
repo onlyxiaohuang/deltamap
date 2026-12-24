@@ -4,12 +4,13 @@
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#10130f"><meta name="description" content="轻量化三角洲全面战场地图编辑器">
   <title>DeltaMap 战术地图</title><link rel="icon" type="image/png" href="assets/app-icon.png"><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="marker-tools.css"><link rel="stylesheet" href="measure.css"><link rel="stylesheet" href="callouts.css"><link rel="stylesheet" href="gadgets.css">
+  <link rel="stylesheet" href="battle-panel.css">
 </head>
 <body>
 <div class="app-shell">
   <header class="topbar">
     <button class="icon-btn" id="mapPanelButton" aria-label="展开或收起地图列表" title="展开或收起地图列表" aria-controls="mapPanel" aria-expanded="true"><i data-lucide="panel-left"></i></button>
-    <a class="brand" href="#" aria-label="DeltaMap"><span class="brand-mark">Δ</span><span class="brand-copy"><b>DELTAMAP</b><small>战术地图 v1.3.0</small></span></a>
+    <a class="brand" href="#" aria-label="DeltaMap"><span class="brand-mark">Δ</span><span class="brand-copy"><b>DELTAMAP</b><small>战术地图 v1.4.0</small></span></a>
     <div class="topbar-divider"></div><div class="map-heading"><span class="mode-label">全面战场</span><strong id="currentMapTitle">攀升</strong></div>
     <div class="save-state" id="saveState" aria-live="polite"><span class="save-dot"></span><span>已保存</span></div>
     <div class="topbar-actions">
@@ -30,11 +31,13 @@
     <div class="side-tabs" role="tablist">
       <button class="active" data-panel-tab="maps" role="tab" aria-selected="true"><i data-lucide="map"></i><span>地图</span></button>
       <button data-panel-tab="layers" role="tab" aria-selected="false"><i data-lucide="layers-3"></i><span>图层</span></button>
+      <button data-panel-tab="vehicles" role="tab" aria-selected="false"><i data-lucide="truck"></i><span>载具</span></button>
+      <button data-panel-tab="plan" role="tab" aria-selected="false"><i data-lucide="scan-line"></i><span>建议</span></button>
     </div>
-    <div class="mode-switch" id="modeSwitch"><button class="active" data-mode="attack">攻防</button><button data-mode="occupy">占领</button></div>
+    <div class="mode-switch" id="modeSwitch"><button class="active" data-mode="attack">攻防</button><button data-mode="occupy">占领</button><button data-mode="king">胜者为王</button></div>
     <div class="stage-switch" id="stageSwitch">
       <button class="icon-btn" id="prevStage" aria-label="上一个据点" title="上一个据点"><i data-lucide="chevron-left"></i></button>
-      <div><small>当前据点</small><b id="stageLabel">载入中</b></div>
+      <button id="stageHome" title="显示全部阶段"><small>当前阶段</small><b id="stageLabel">载入中</b></button>
       <button class="icon-btn" id="nextStage" aria-label="下一个据点" title="下一个据点"><i data-lucide="chevron-right"></i></button>
     </div>
     <div class="panel-pane active" data-panel-pane="maps"><div class="map-list" id="mapList"></div></div>
@@ -47,10 +50,41 @@
       <div class="callout-list" id="calloutList"></div></section></div>
       <div class="layer-source"><i data-lucide="radio-tower"></i><span>官方全面战场点位</span></div>
     </div>
+    <div class="panel-pane battle-pane" data-panel-pane="vehicles">
+      <div class="panel-tools">
+        <div class="battle-heading"><strong>载具刷新</strong><button id="referenceSwitch" hidden aria-pressed="false">切换社区对照</button><span>PC 端</span></div>
+        <div class="battle-filters">
+          <select id="vehicleSide" aria-label="载具阵营"><option value="">双方</option><option value="attack">进攻方</option><option value="defense">防守方</option></select>
+          <select id="pointFilter" aria-label="筛选据点"><option value="">全部据点</option></select>
+        </div>
+        <div id="vehicleNote" class="battle-note"></div>
+      </div>
+      <div id="vehicleRows" class="battle-scroll"></div>
+      <details class="source-guide">
+        <summary>点秒数手动计时 · 查看数据说明</summary>
+        <p>冷却从点击开始，再点取消。未连接游戏。定位显示已知的刷新点、部署位置或关联基地，动态落点请以局内为准。场景车标下的蓝线表示进攻方或 GTI，红线表示防守方或哈夫克，白线表示未区分。手动标注沿用所选画笔颜色。</p>
+        <p>地图为腾讯工具记录，公告为版本调整。胜者为王采用社区 PC 整理表，部分条件待核实。未列出不等于无车。</p>
+        <p>部分攻防地图可切换社区对照。两份表独立显示，冷却和票数可能有差异。切换仅影响本机当前视图，地图标识和建议也会跟随切换。</p>
+      </details>
+    </div>
+    <div class="panel-pane battle-pane" data-panel-pane="plan">
+      <div class="panel-tools">
+        <div class="battle-heading"><strong>战术建议</strong><button id="reviewPlan">分析当前画布</button></div>
+        <div class="battle-filters">
+          <select id="planSide" aria-label="我方阵营"><option value="attack">进攻方</option><option value="defense">防守方</option></select>
+          <select id="enemyColor" aria-label="敌方标注颜色">
+            <option value="">所有标注为我方</option><option value="#ff5f55">红色为敌方</option><option value="#42a5ff">蓝色为敌方</option>
+            <option value="#d5f249">黄绿为敌方</option><option value="#ffb43b">橙色为敌方</option><option value="#b47cff">紫色为敌方</option><option value="#ffffff">白色为敌方</option>
+          </select>
+        </div>
+        <div class="battle-note">画完自动分析 · 点击定位查看对应位置</div>
+      </div>
+      <div id="planRows" class="battle-scroll" aria-live="polite"></div>
+    </div>
     <div class="panel-footer"><span class="online-dot"></span><div><b>JDI出品，欢迎各路大神加入JDI。</b><small>本地自动保存，数据仅存于此浏览器</small><a href="https://github.com/onlyxiaohuang/deltamap" target="_blank" rel="noopener">onlyxiaohuang/deltamap · 求个 Star</a></div></div>
   </aside>
   <main class="workspace"><div class="canvas-wrap" id="canvasWrap">
-    <canvas id="mapCanvas"></canvas><canvas id="drawCanvas"></canvas>
+    <canvas id="mapCanvas"></canvas><canvas id="drawCanvas"></canvas><span id="focusSpot" hidden></span>
     <div class="loading-state" id="loadingState"><span class="spinner"></span><span>正在载入地图</span></div>
     <div class="tool-rail" id="toolRail" aria-label="绘图工具">
       <button class="tool-btn active" data-tool="hand" aria-label="选择与移动" title="选择与移动 (1) · 空格拖动地图"><i data-lucide="hand"></i></button><span class="rail-divider"></span>
@@ -102,5 +136,7 @@
 <div class="scrim" id="scrim"></div><div class="toast" id="toast" role="status"></div>
 <div class="dialog-backdrop" id="clearDialog"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialogTitle"><div class="dialog-icon"><i data-lucide="trash-2"></i></div><h2 id="dialogTitle">清空当前地图？</h2><p>当前地图上的所有标注将被删除。</p><div class="dialog-actions"><button class="secondary-btn" id="cancelClear">取消</button><button class="danger-btn" id="confirmClear">清空标注</button></div></div></div>
   <input type="file" id="fileInput" accept="application/json,.json" hidden>
-<script src="assets/lib/lucide.min.js"></script><script src="app.js"></script>
+<script src="assets/lib/lucide.min.js"></script><script src="assets/data/king-maps.js"></script><script src="assets/data/attack-reference.js"></script>
+<script src="vehicle-data.js"></script><script src="battle-tables.js"></script>
+<script src="tactics.js"></script><script src="battle-panel.js"></script><script src="app.js"></script>
 </body></html>

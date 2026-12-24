@@ -1,0 +1,68 @@
+/* Tactical map reference and analysis panes */
+@media(min-width:761px){:root{--side:clamp(286px,23.5vw,356px)}}
+@media(max-width:760px){.map-panel{width:min(94vw,354px)}}
+.side-tabs{grid-template-columns:repeat(4,1fr)}
+.side-tabs button{gap:4px;min-width:0;padding:0 3px}
+.side-tabs svg{flex-shrink:0}
+.mode-switch{grid-template-columns:1fr 1fr 1.4fr;margin-bottom:8px}
+.mode-switch button{font-size:12px;letter-spacing:.04em}
+.mode-switch button:not(.active){color:#a7afa4}
+.stage-switch{min-height:40px}
+.stage-switch b{font-size:12px}
+#stageHome{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;cursor:pointer;color:inherit;background:none;border:none;padding:0}
+#stageHome:hover b{color:var(--accent)}
+.map-panel:has(.battle-pane.active) .panel-footer{display:none}
+.battle-pane{font-size:12px;color:#e1e7de;line-height:1.55}
+.battle-pane button,.battle-pane summary{cursor:pointer}
+.battle-pane button{background:none;border:none;color:var(--accent);padding:0;font-size:11px}
+.battle-pane button:hover{color:#f6ffc9}
+.battle-pane .panel-tools{padding:3px 12px 9px;border-bottom:1px solid var(--border)}
+.battle-heading,.vehicle-title,.vehicle-faction,.plan-heading,.vehicle-area-heading,.vehicle-actions{display:flex;align-items:center;gap:7px}
+.battle-heading{height:30px;justify-content:space-between}
+.battle-heading strong{font-size:14px}
+.battle-heading span{font-size:11px;color:#bec6b9}
+.battle-filters{display:grid;grid-template-columns:2fr 3fr;gap:6px;margin:6px 0}
+.battle-filters select{appearance:auto;color:#e1e7de;background:#20251e;border:1px solid #394137;border-radius:4px;padding:5px;font-size:12px;height:32px;min-width:0;width:100%;cursor:pointer}
+.battle-note,.panel-notice,.empty-side,.source-guide,.vehicle-detail{color:#aab3a5;font-size:11px}
+.battle-scroll{flex:1;min-height:0;padding:0 11px 10px;overflow:auto;scrollbar-width:thin;scrollbar-color:#48583a transparent;overscroll-behavior:contain}
+.source-guide{padding:9px 12px;border-top:1px solid var(--border);max-height:30%;overflow:auto}
+.source-guide p,.panel-notice,.empty-side{margin:6px 0}
+.vehicle-area-heading{justify-content:space-between;margin:0 -2px 6px;padding:9px 3px 7px;position:sticky;top:0;z-index:1;background:var(--panel);border-bottom:1px solid #323a30}
+.vehicle-area-heading strong{color:#e3ebdb;font-size:13px}
+.vehicle-faction{font-weight:600;margin:12px 0 6px;color:#becbad}
+.vehicle-faction::before{content:"";width:3px;height:12px;background:currentColor}
+.vehicle-faction.attack{color:#82ceff}
+.vehicle-faction.defense{color:#ff958b}
+.vehicle-row,.plan-tip{border:1px solid #30372d;border-radius:5px;background:#191e17;padding:9px;margin-bottom:6px}
+.vehicle-row{display:grid;grid-template-columns:64px minmax(0,1fr);gap:6px 10px}
+.vehicle-row:hover{border-color:#536344}
+.vehicle-title{justify-content:space-between}
+.vehicle-title strong{font-size:12.5px;line-height:1.45}
+.vehicle-qty{font:600 12px/1.5 monospace;color:var(--accent)}
+.vehicle-caption{font-size:11.5px;color:#bbc5b5;overflow-wrap:anywhere}
+.vehicle-detail summary{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vehicle-detail[open] summary{font-size:0}
+.vehicle-detail[open] summary::before{content:"收起详情";font-size:11px;color:var(--accent)}
+.vehicle-thumb{position:relative;display:grid;place-items:center;min-height:48px;align-self:center;color:#fff;background:#10140f;border-radius:4px}
+.vehicle-thumb>img{width:60px;max-height:42px;object-fit:contain}
+.vehicle-thumb.with-photo .unit-glyph{position:absolute;right:-4px;bottom:-4px;width:22px;height:22px;background:#242c20;border:1px solid #424b3a;border-radius:4px}
+.vehicle-thumb.with-photo .unit-glyph>*{width:18px;height:18px}
+.vehicle-actions{grid-column:1/-1;min-height:23px}
+.vehicle-source,.vehicle-missing{font-size:10.5px;color:#9da996}
+.vehicle-actions .timer-btn,#reviewPlan,.vehicle-actions .place-btn{padding:2px 7px;background:#29351e;color:#dcf597;border:1px solid #435833;border-radius:4px;white-space:nowrap}
+.vehicle-actions .timer-btn.running{color:#ffc786;border-color:#795332;background:#342818}
+.vehicle-actions .place-btn{font-size:15px;padding:0 5px;margin-left:auto}
+.vehicle-actions .locate-btn{margin-left:auto;color:#dce4d6;min-width:29px}
+.vehicle-actions .locate-btn+.place-btn{margin-left:0}
+#reviewPlan{background:var(--accent);color:#161b0b;font-weight:700;padding:5px 9px}
+.plan-summary,.king-note{font-size:11.5px;color:#bbc7b4;margin:9px 0}
+.king-note{color:#e8ce92}
+.plan-tip{padding:11px 12px}
+.plan-heading strong{font-size:13px}
+.plan-heading .link-btn{margin-left:auto;flex-shrink:0}
+.plan-index{font:600 12px/1 monospace;color:var(--accent)}
+.plan-evidence{color:#aebba7;font-size:11.5px;margin:6px 0 4px;overflow-wrap:anywhere}
+.plan-action{margin:0;line-height:1.65;font-size:12.5px}
+#focusSpot{position:absolute;pointer-events:none;width:44px;height:44px;transform:translate(-50%,-50%);border:2px solid var(--accent);outline:2px solid #10140f9e;border-radius:50%;box-shadow:0 0 14px #ceff4d99}
+@media(max-width:350px){.side-tabs button svg{display:none}}
+@media(max-height:520px){.battle-heading,.battle-note,.source-guide{display:none}.battle-pane .panel-tools{padding:0 10px 4px}.battle-filters{margin-top:0}}

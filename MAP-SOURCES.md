@@ -10,6 +10,15 @@
 - 天际港底图为 img/map_tjg/4_{x}_{y}.jpg，x 和 y 各从 0 到 15。256 张均为 256×256 JPEG。
 - [官方脚本](https://game.gtimg.cn/images/dfm/cp/a20240729directory/js/lib/main.js)根据进攻方基地、防守方基地名称选用 g_jdbsd_r、f_jdbsd_g。天际港占领数据中有两条防守方基地使用 nav_jdbsd_g，渲染时应按官方规则映射到 f_jdbsd_g。
 
+## PC 载具表与数据边界
+
+- **攻防、占领**从腾讯 PC 端地图脚本的 `deploy` 和 `mapArticle` 读取部署与场景刷新，参见[攀升原表](https://game.gtimg.cn/images/dfm/cp/a20240729directory/js/lib/map_pc.js)。按阶段数组分组，排除手游专属记录，去掉完全重复的部署条目。若原表只写触发条件，保留阵营待核。占领按据点、GTI、哈夫克、共用记录区分。堑壕战 C 区未细分的车辆只计一次。
+- `battle-tables.js` 参照[腾讯发布的国服版本记录](https://apps.apple.com/cn/app/id1642894547)修正断层、乌姆斯运河、风暴眼、攀升和摩格旧城区等载具调整，以及攻防和胜者为王的部分飞机部署冷却。已知动态位置或坐标更新后未核实的条目不提供固定定位。公告只列变化，未披露的时间和位置仍可能缺失。
+- **胜者为王**使用 [Deng0430/delta-force-tactical-map 的配置快照](https://github.com/Deng0430/delta-force-tactical-map/tree/a21359f2dbd149905919cc031f4fa8eef68bd052/apps/2d/src/config)。上游以攻防为底稿并叠加模式差异，不能视为腾讯官方全量配置。以 `winnerTakesAllOfficial.json` 的 PC 配置为基础，采用临界点、风暴眼、攀升、烬区、堑壕战、断轨和天际港的 PC 专项数据。仅保留编辑器所需的据点、区域、部署和刷新记录，坐标换算为 4096 单位画布，见 `assets/data/king-maps.js`。贯穿、刀锋缺资料，乌姆斯运河保留已下架历史配置。天际港为草稿，金字塔为底稿，其他地图也可能存在版本差异。底图复用攻防地形。
+- **独立社区对照**见 `assets/data/attack-reference.js`，使用同一快照的 `pcOrdinaryAttackDefenseData`、`brokentrackGameplayData` 和 `skyportPcAttackDefenseData`。覆盖临界点、烬区、风暴眼、堑壕战、断轨、天际港。仅作对照，沿用腾讯地图的阶段和地形。天际港 C3 大事件后清单单独标注。风暴眼低兵力车辆按公告显示 LSV，社区触发值及冷却待核。切换对照会替换清单和场景点位，冷却计时各自独立。
+- 两份社区数据均为整理后的静态参考，已附 [MIT 版权与许可声明](assets/COMMUNITY-LICENSE.txt)。数量、条件和冷却请以局内实际部署界面为准。清单空白只表示来源没有列出对应记录。
+- **载具缩略图**使用[腾讯地图样式表](https://game.gtimg.cn/images/dfm/cp/a20240729directory/main.css)的 14 张部署原图，文件名以 `deploy_` 开头。型号与小地图符号配对显示。LSV、鱼鹰、CSV-35 运输直升机和 UCB-95/97 攻击艇使用俯视符号，后两者为自绘。原有鱼鹰部署图与其他直升机重复，未用于缩略图。
+
 ## 腾讯公开地图的俯视图标
 
 仅使用 [腾讯官方地图](https://df.qq.com/cp/a20240729directory/) 的 15 份全面战场地图脚本和 [地图程序](https://game.gtimg.cn/images/dfm/cp/a20240729directory/js/lib/main.js) 实际采用的图标。下列 11 张原图保存在 `assets/icons`，地址前缀为 https://game.gtimg.cn/images/dfm/cp/a20240729directory/img/dzc_i/ 。PNG 保持原始尺寸、透明度与内容，未作任何修改。

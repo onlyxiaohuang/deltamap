@@ -28,6 +28,11 @@ try {
     $webFiles = @(
         (Join-Path $projectRoot "index.html")
         (Join-Path $projectRoot "app.js")
+        (Join-Path $projectRoot "vehicle-data.js")
+        (Join-Path $projectRoot "tactics.js")
+        (Join-Path $projectRoot "battle-panel.js")
+        (Join-Path $projectRoot "battle-tables.js")
+        (Join-Path $projectRoot "battle-panel.css")
         (Join-Path $projectRoot "styles.css")
         (Join-Path $projectRoot "marker-tools.css")
         (Join-Path $projectRoot "measure.css")

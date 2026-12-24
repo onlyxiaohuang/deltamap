@@ -8,8 +8,8 @@ using System.Reflection;
 [assembly: AssemblyProduct("DeltaMap 战术地图")]
 [assembly: AssemblyDescription("轻量化三角洲全面战场地图编辑工具")]
 [assembly: AssemblyCompany("JDI")]
-[assembly: AssemblyVersion("1.3.0.0")]
-[assembly: AssemblyFileVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyFileVersion("1.4.0.0")]
 
 internal static class Program
 {
@@ -69,7 +69,15 @@ internal static class Program
             Path.Combine("assets", "data", "map_mgjcq.js"),
             Path.Combine("assets", "data", "map_tjg.js"),
             Path.Combine("assets", "maps", "map_hdz", "4_0_1.jpg"),
+            "vehicle-data.js",
+            "tactics.js",
+            "battle-panel.js",
+            "battle-tables.js",
+            "battle-panel.css",
             "marker-tools.css",
+            Path.Combine("assets", "data", "king-maps.js"),
+            Path.Combine("assets", "data", "attack-reference.js"),
+            Path.Combine("assets", "icons", "deploy_f45azdj.png"),
             Path.Combine("assets", "icons", "q_hsp.png"),
             Path.Combine("assets", "icons", "q_qxtk.png"),
             Path.Combine("assets", "icons", "q_lqqdxc.png"),
