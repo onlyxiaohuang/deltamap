@@ -8,8 +8,8 @@ using System.Reflection;
 [assembly: AssemblyProduct("DeltaMap 战术地图")]
 [assembly: AssemblyDescription("轻量化三角洲全面战场地图编辑工具")]
 [assembly: AssemblyCompany("JDI")]
-[assembly: AssemblyVersion("1.4.0.0")]
-[assembly: AssemblyFileVersion("1.4.0.0")]
+[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyFileVersion("1.5.0.0")]
 
 internal static class Program
 {
@@ -74,6 +74,36 @@ internal static class Program
             "battle-panel.js",
             "battle-tables.js",
             "battle-panel.css",
+            "field-scenes.js",
+            "squads.js",
+            "squads.css",
+            "armory.js",
+            "armory.css",
+            "patch-watch.js",
+            "patch-watch.css",
+            "workbench.js",
+            "workbench.css",
+            "range.html",
+            "assets/data/scenes.js",
+            "assets/data/armory-data.js",
+            "assets/data/patches.js",
+            Path.Combine("assets", "interiors", "ascent-c-section.webp"),
+            Path.Combine("assets", "interiors", "ascent-d2-section.webp"),
+            Path.Combine("assets", "interiors", "brokentrack-b-under-bridge.webp"),
+            Path.Combine("assets", "interiors", "brokentrack-c1-ground.webp"),
+            Path.Combine("assets", "interiors", "brokentrack-c1-high-walkway.webp"),
+            Path.Combine("assets", "interiors", "brokentrack-c1-level2.webp"),
+            Path.Combine("assets", "interiors", "brokentrack-c2-ground.webp"),
+            Path.Combine("assets", "interiors", "brokentrack-c2-upper.webp"),
+            Path.Combine("assets", "interiors", "flashpoint-a-hotel.webp"),
+            Path.Combine("assets", "interiors", "flashpoint-b2.webp"),
+            Path.Combine("assets", "interiors", "flashpoint-c1.webp"),
+            Path.Combine("assets", "interiors", "flashpoint-c12-level2.webp"),
+            Path.Combine("assets", "interiors", "flashpoint-c2.webp"),
+            Path.Combine("assets", "interiors", "stormeye-c-driveway-water.webp"),
+            Path.Combine("assets", "interiors", "stormeye-d1-d2.webp"),
+            Path.Combine("assets", "interiors", "stormeye-d1-upper.webp"),
+            Path.Combine("assets", "interiors", "stormeye-d2-underpass.webp"),
             "marker-tools.css",
             Path.Combine("assets", "data", "king-maps.js"),
             Path.Combine("assets", "data", "attack-reference.js"),

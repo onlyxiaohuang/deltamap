@@ -1,0 +1,37 @@
+.side-tabs{grid-template-columns:repeat(5,minmax(0,1fr))}
+.side-tabs button{padding:0 1px;gap:3px;white-space:nowrap;font-size:12px}
+.side-tabs button svg{width:14px;height:14px}
+#sceneBar{flex:none;margin:0 13px 5px;color:#b1bdaf;font-size:11px}
+#sceneBar [hidden],#workbench [hidden],#pickBanner[hidden]{display:none!important}
+.scene-selectors{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:7px}
+.scene-selectors label{display:flex;align-items:center;gap:5px;min-width:0;white-space:nowrap;color:#a3ab9f}
+.scene-selectors select{min-width:0;width:100%;height:30px;border:1px solid #394136;background:#1a2019;color:#edf2e8;padding:0 1px 0 5px;cursor:pointer;font-size:12px;border-radius:5px;text-overflow:ellipsis}
+.scene-selectors select:hover,.scene-selectors select:focus{border-color:#b9d649}
+.scene-hint,#sceneCommon{display:flex;align-items:center;gap:4px;white-space:nowrap}
+.scene-hint{height:28px;gap:7px}
+.scene-hint input{margin:0;accent-color:#d5f249;cursor:pointer}
+#sceneNote{flex:1;min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#floorOpacity{width:21%;max-width:80px}
+#eventNotice{width:100%;text-align:left;border:0;border-left:2px solid #d5f249;font:inherit;color:#cfdda5;background:#1c251a;padding:5px 6px;cursor:pointer}
+#eventNotice:hover{color:white}
+#locateScene{color:#d5f249;cursor:pointer;border:0;background:none;font-size:11px;padding:2px 0}
+#pickBanner{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:12;white-space:nowrap;color:#101510;background:#d5f249;padding:10px 13px;border:0;border-radius:7px;cursor:pointer;font-size:13px}
+#drawCanvas.pick-task{cursor:crosshair!important}
+.topbar-actions .bench-link{display:inline-flex;align-items:center;justify-content:center;width:auto;padding:0 10px;gap:6px;font-size:13px;font-weight:600;white-space:nowrap}
+#workbench{position:fixed;inset:0;width:100%;height:100%;max-height:100%;max-width:100%;padding:0;border:0;background:#0c100d;color:#eef4ec;margin:0;overflow:hidden;color-scheme:dark}
+#workbench[open]{display:flex;flex-direction:column}
+#workbench::backdrop{background:#10160fe8}
+#benchNav{display:flex;align-items:stretch;flex:none;gap:14px;justify-content:center;height:57px;padding:0 18px;background:#141a16;border-bottom:1px solid #333f32}
+#benchNav button{font-size:14px;white-space:nowrap;cursor:pointer;padding:0 12px;font-weight:600;color:#aeb8ac;background:none;border:none;border-bottom:3px solid transparent}
+#benchNav button:hover{color:#fff}
+#benchNav button[aria-pressed=true]{color:#d5f249;border-color:currentColor}
+#benchNav #returnMap{margin-right:auto;display:flex;align-items:center;gap:7px}
+#returnMap svg{width:17px}
+#benchBody{min-height:0;flex:1;overflow:auto;overscroll-behavior:contain}
+#dmRange{display:block;width:100%;height:100%;border:0}
+#benchToast{position:absolute;bottom:20px;left:50%;transform:translateX(-50%);background:#d5f249;color:#0c100d;padding:9px 16px;font-size:13px;border-radius:5px;pointer-events:none}
+@media(max-width:1080px){.topbar-actions .bench-link span{display:none}.topbar-actions .bench-link{padding:0 7px}}
+@media(max-width:760px){#benchNav{padding:0 6px;height:48px;gap:3px}#benchNav button{padding:0 7px;font-size:12px}#returnMap svg{display:none}.topbar-actions .bench-link{padding:0;width:29px}.topbar-actions{gap:3px;margin-left:auto}.topbar .save-state,.topbar .map-heading,.topbar .topbar-divider{display:none}}
+@media(max-width:540px){.topbar .brand-copy{display:none}.topbar{gap:5px;padding:0 6px}.topbar .icon-btn,.topbar .primary-btn{width:30px;min-width:0;padding:0}.topbar .primary-btn span,.topbar .primary-btn .chevron{display:none}.topbar .topbar-actions{gap:2px}}
+@media(max-width:365px){.topbar .brand{display:none}#benchNav button{font-size:11px;padding:0 4px}}
+@media(max-height:730px){.map-panel .panel-footer{display:none}.map-panel .panel-header{height:36px}.map-panel .stage-switch{margin-bottom:4px;min-height:35px}.map-panel .mode-switch{margin-bottom:4px}}

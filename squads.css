@@ -1,0 +1,51 @@
+.map-panel:has(#squadPane.active) .panel-footer{display:none}
+#squadPane{font-size:12px;line-height:1.55;color:#e7ede3;overflow-wrap:anywhere}
+#squadPane button,#squadPane select,#squadPane textarea,#squadPane input{font:inherit;color:inherit}
+#squadPane button{cursor:pointer;border:none;background:transparent;min-height:27px;white-space:nowrap;padding:2px 3px}
+#squadPane button:hover{color:#f4ffd0}
+#squadPane .sq-top{flex:none;padding:3px 12px 9px;border-bottom:1px solid var(--border)}
+#squadPane .sq-line,#squadPane .sq-actions,#squadPane .sq-position,#squadPane .sq-bottom,#squadPane .sq-colors{display:flex;align-items:center;gap:7px}
+#squadPane .sq-line strong{margin-right:auto;font-size:14px;line-height:1.4}
+#squadPane .sq-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#48583a transparent;padding:10px 11px}
+#squadPane .sq-scope{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;line-height:1.5;font-size:11px;color:#bcc8b7;padding-top:5px}
+#squadPane .sq-note{font-size:11px;color:#aeb9a9;margin:6px 0}
+#squadPane .sq-progress{justify-content:space-between;margin-top:-6px}
+#squadPane .sq-primary{font-weight:700;font-size:12px;min-height:29px;background:var(--accent);border-radius:4px;color:#161b0b;padding:4px 9px}
+#squadPane .sq-primary:hover{background:#daf765;color:#141711}
+#squadPane .sq-link{color:var(--accent);font-size:11.5px}
+#squadPane .sq-subtle{color:#bec8b8;font-size:11.5px}
+#squadPane .sq-danger{color:#ff9183}
+#squadPane .sq-goals{display:flex;flex-wrap:wrap;gap:5px}
+#squadPane .sq-chip{border:1px solid #435337;background:#212b1a;border-radius:4px;color:#daebba;padding:4px 8px;min-height:24px;max-width:100%;white-space:normal;font-size:11.5px;line-height:1.45}
+#squadPane .sq-chip.missing{background:#282419;border-color:#594831;color:#efc583}
+#squadPane .sq-chip:hover,#squadPane .sq-chip[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+#squadPane .sq-chip[aria-pressed=false]{border-color:#40483d;background:#20251e;color:#d1d8cd}
+#squadPane .sq-empty{background:#161b14;text-align:center;border:1px dashed #404938;border-radius:6px;padding:18px 12px;margin-top:10px}
+#squadPane .sq-empty .sq-note{line-height:1.75}
+#squadPane .sq-card{padding:10px 10px 5px;border:1px solid #343b30;border-left:3px solid var(--team);border-radius:5px;margin-top:8px;background:#191e17}
+#squadPane .sq-card .sq-code{font-size:13px;color:var(--team);overflow-wrap:anywhere;min-width:0}
+#squadPane .sq-card[data-status=done]{background:#131712;border-left-color:#566252}
+#squadPane .sq-card[data-status=done] .sq-code,#squadPane .sq-card[data-status=done] .sq-task{color:#a6afa0}
+#squadPane .sq-status{cursor:pointer;appearance:auto;flex:none;border:1px solid #3b4835;background:#232c20;border-radius:4px;font-size:11px;padding:3px;color:#dbe7d2;min-height:26px}
+#squadPane .sq-card[data-status=doing] .sq-status{border-color:#587042;color:#d8f57f}
+#squadPane .sq-target{font-size:12px;margin:5px 0 0;font-weight:600}
+#squadPane .sq-task{margin:4px 0;line-height:1.65;color:#e1e6dd}
+#squadPane .sq-detail{margin:4px 0;font-size:11.5px;color:#b9c8b2}
+#squadPane .sq-actions{flex-wrap:wrap;gap:3px 7px;border-top:1px solid var(--border);margin-top:7px;padding-top:3px}
+#squadPane .sq-actions .sq-subtle,#squadPane .sq-actions .sq-danger{margin-left:auto}
+#squadPane .sq-edit{display:grid;grid-template-columns:minmax(0,1fr);gap:9px}
+#squadPane .sq-split{display:grid;grid-template-columns:1fr 1.3fr;gap:8px}
+#squadPane .sq-field{color:#c0cbbb;font-size:11.5px;line-height:1.5;display:grid;gap:4px;min-width:0}
+#squadPane .sq-input,#squadPane .sq-copy{min-width:0;width:100%;font-size:12px;padding:7px 8px;border:1px solid #394337;border-radius:4px;background:#1b2219;color:#f1f4ed;resize:vertical;user-select:text;line-height:1.5}
+#squadPane .sq-copy{height:67px;margin-top:5px}
+#squadPane .sq-input::placeholder{color:#909c8b}
+#squadPane .sq-input:focus-visible,#squadPane .sq-status:focus-visible,#squadPane .sq-copy:focus-visible{outline:1px solid var(--accent);outline-offset:0}
+#squadPane .sq-position,#squadPane .sq-colors{flex-wrap:wrap;gap:3px 6px;justify-content:space-between}
+#squadPane .sq-position .sq-note{margin:0 auto 0 3px}
+#squadPane .sq-color{width:24px;min-height:24px;height:24px;padding:3px;border-radius:50%;border:1px solid transparent;display:grid;place-items:center}
+#squadPane .sq-color::before{content:"";display:block;width:16px;height:16px;border-radius:50%;background:var(--team)}
+#squadPane .sq-color[aria-pressed=true]{border-color:var(--team)}
+#squadPane .sq-bottom{position:sticky;bottom:-10px;margin:2px -11px 0;padding:9px 11px;border-top:1px solid var(--border);background:var(--panel);justify-content:space-between}
+#squadPane .sq-conflict{color:#efc583;font-size:12px;scroll-margin-bottom:55px}
+@media(max-width:760px){#squadPane .sq-actions button,#squadPane .sq-chip,#squadPane .sq-link{min-height:31px}}
+@media(max-height:550px){#squadPane .sq-scope{display:none}#squadPane .sq-top{padding:0 11px 5px}}

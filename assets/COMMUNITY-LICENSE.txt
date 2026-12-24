@@ -1,4 +1,6 @@
-PC commander-mode maps and attack-defense vehicle reference data adapted from
+PC commander-mode maps, attack-defense vehicle and event data, and interior bounds adapted from
+https://github.com/Deng0430/delta-force-tactical-map/tree/a21359f2dbd149905919cc031f4fa8eef68bd052/apps/2d/public/maps
+Interior WebP files redistributed unchanged. Configuration data from
 https://github.com/Deng0430/delta-force-tactical-map/tree/a21359f2dbd149905919cc031f4fa8eef68bd052/apps/2d/src/config
 See MAP-SOURCES.md in the project repository for coverage and changes.
 

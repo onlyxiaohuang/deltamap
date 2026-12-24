@@ -1,5 +1,23 @@
 # 三角洲行动地图和载具图标来源
 
+## v1.5.0 室内图与事件阶段
+
+[社区室内图](https://github.com/Deng0430/delta-force-tactical-map/tree/a21359f2dbd149905919cc031f4fa8eef68bd052/apps/2d/public/maps)和[阶段配置](https://github.com/Deng0430/delta-force-tactical-map/tree/a21359f2dbd149905919cc031f4fa8eef68bd052/apps/2d/src/config)取自同一修订。许可见 [MIT 声明](assets/COMMUNITY-LICENSE.txt)。室内图以原始 WebP 随包保存，文件名由目录和图名组成。将经纬平面坐标转为横向经度乘 16，纵向纬度乘负 16，绘制在 4096 × 4096 底图上。
+
+| 地图 | 叠加区域 | 张数 |
+| --- | --- | --- |
+| 攀升 | C 区、D2 区 | 2 |
+| 临界点 | A 酒店一楼、B2 海墙底层、C1 监视区、C2 气象研究室、C1–C2 二楼连廊 | 5 |
+| 断轨 | B 桥下、C1 底层与二楼及高位走廊、C2 底层通道和上层 | 6 |
+| 风暴眼 | D1–D2、C 区车道水路、D1 上层、D2 下层 | 4 |
+
+- 攻防的攀升 D 和烬区 C1 / C2 沿用腾讯阶段记录。事件后的 S5 和 S4 分别采用 ascentPcAttackDefenseData 和 pcOrdinaryAttackDefenseData 中的据点、战区边界和已有基地位置，不沿用事件前的载具刷新。攀升 D2 仅标出资料中已列的进攻基地。
+- 天际港攻防从 skyportPcHotfixData 取 S3 和 S4。据点由 C1 / C2 切换为 C3，基地由 6 处变为 4 处。「图层 → 地图装置」可查看共用的 30 个滑索端点和事件后新增的 10 个端点。载具按事件阶段筛选社区对照表。计时提示来自 [12 月 10 日更新](https://store.steampowered.com/news/app/2507950/view/672888073616360133?l=schinese)。
+- 胜者为王从已有社区模式表读取对应阶段，独立于普通攻防的载具数据。天际港等记录仍待核实。事件方案切换点位、区域和标绘范围，共用原始地形。尚无可靠的整张事后航拍图。未覆盖的地图和占领模式仅提供手动事件分层。
+- 临界点的 C1 监视区和完整连廊只在事件前显示。攀升 D2 室内图联动事件后视图。
+
+## 腾讯地图与图标
+
 腾讯[官方地图工具](https://df.qq.com/cp/a20240729directory/)的全面战场列表中，摩格旧城区为 mgjcq，天际港为 tjg。以下文件都来自该工具的[腾讯 CDN 目录](https://game.gtimg.cn/images/dfm/cp/a20240729directory/)。
 
 ## 地图

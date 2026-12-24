@@ -116,7 +116,7 @@
       if([...scope.options].some(o=>o.value===prior&&prior))scope.value=prior;
       else if(stage&&mode!=='occupy'&&(api.canEdit()||reset))scope.value=[...scope.options].find(o=>Number(o.value.split('|')[0])===stage)?.value||'';
       const [index,objective]=scope.value.split('|');
-      $('#vehicleNote').textContent=mode==='king'?`胜者为王 · ${BattleTables.status(id)}。同阶段据点共用表。`:
+      $('#vehicleNote').textContent=s.eventGeometry?(id==='tjg'?'天际港 · 社区阶段参考，刷新条件待核实。':'事件后载具待核实，未沿用事件前的刷新表。'):mode==='king'?`胜者为王 · ${BattleTables.status(id)}。同阶段据点共用表。`:
         mode==='occupy'?'据点筛选只显示明确关联的记录。':
         s.reference?'社区 PC 对照 · 独立清单，数值待核。':
         s.comparable?'腾讯地图与公告 · 与社区对照有差异，勿累加。':'多点同属一个阶段，载具不重复计算。';
@@ -145,7 +145,7 @@
           area.append(title);
           if(group.length===0)area.append(node('div','empty-side','未列出专属载具'));
           for(const r of group){
-            const rowKey=[id,mode,s.reference,g.index,g.rows.indexOf(r)].join('-');
+            const rowKey=[id,mode,s.reference,s.event,g.index,g.rows.indexOf(r)].join('-');
             area.append(rowView(r,rowKey,mode));any=true;
           }
         }
@@ -215,7 +215,7 @@
       const context=roleTip(s,team,objects,nearestObjective);
       const firstCount=tips[1]?.kind==='coverage'?2:1;
       const all=[...tips.slice(0,firstCount),...context,...tips.slice(firstCount)];
-      const stamp=JSON.stringify([s.id,s.mode,s.stage,s.reference,api.canEdit(),team,summary,all]);
+      const stamp=JSON.stringify([s.id,s.mode,s.stage,s.reference,s.event,s.floor,api.canEdit(),team,summary,all]);
       if(stamp===lastPlan)return;
       lastPlan=stamp;
       const first=node('div','plan-summary',summary);
@@ -236,7 +236,7 @@
     function render(force=false,choice){
       const tab=$('.side-tabs .active')?.dataset.panelTab;
       if(!['vehicles','plan'].includes(tab))return;
-      const s=state(),key=[s.id,s.mode,s.stage,s.reference,tab,s.loading,api.canEdit()].join('/');
+      const s=state(),key=[s.id,s.mode,s.stage,s.reference,s.event,s.floor,tab,s.loading,api.canEdit()].join('/');
       const reset=lastKey!==key;
       for(const select of [role,side]){
         for(const opt of select.options)if(opt.value)opt.text=teamLabel(opt.value,s.mode);

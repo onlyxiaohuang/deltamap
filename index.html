@@ -5,15 +5,19 @@
   <meta name="theme-color" content="#10130f"><meta name="description" content="轻量化三角洲全面战场地图编辑器">
   <title>DeltaMap 战术地图</title><link rel="icon" type="image/png" href="assets/app-icon.png"><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="marker-tools.css"><link rel="stylesheet" href="measure.css"><link rel="stylesheet" href="callouts.css"><link rel="stylesheet" href="gadgets.css">
   <link rel="stylesheet" href="battle-panel.css">
+  <link rel="stylesheet" href="squads.css"><link rel="stylesheet" href="armory.css">
+  <link rel="stylesheet" href="patch-watch.css"><link rel="stylesheet" href="workbench.css">
 </head>
 <body>
 <div class="app-shell">
   <header class="topbar">
     <button class="icon-btn" id="mapPanelButton" aria-label="展开或收起地图列表" title="展开或收起地图列表" aria-controls="mapPanel" aria-expanded="true"><i data-lucide="panel-left"></i></button>
-    <a class="brand" href="#" aria-label="DeltaMap"><span class="brand-mark">Δ</span><span class="brand-copy"><b>DELTAMAP</b><small>战术地图 v1.4.0</small></span></a>
+    <a class="brand" href="#" aria-label="DeltaMap"><span class="brand-mark">Δ</span><span class="brand-copy"><b>DELTAMAP</b><small>战术地图 v1.5.0</small></span></a>
     <div class="topbar-divider"></div><div class="map-heading"><span class="mode-label">全面战场</span><strong id="currentMapTitle">攀升</strong></div>
     <div class="save-state" id="saveState" aria-live="polite"><span class="save-dot"></span><span>已保存</span></div>
     <div class="topbar-actions">
+      <button class="icon-btn bench-link" data-bench="dmArmory" aria-label="全面战场改枪模拟器" title="全面战场改枪模拟器"><i data-lucide="sliders-horizontal"></i><span>改枪</span></button>
+      <button class="icon-btn bench-link" data-bench="dmPatches" aria-label="版本更新追踪" title="版本更新追踪"><i data-lucide="history"></i><span>更新</span></button>
       <button class="icon-btn" id="undoButton" aria-label="撤销" title="撤销" disabled><i data-lucide="undo-2"></i></button>
       <button class="icon-btn" id="redoButton" aria-label="重做" title="重做" disabled><i data-lucide="redo-2"></i></button>
       <button class="icon-btn" id="clearButton" aria-label="清空标注" title="清空标注"><i data-lucide="trash-2"></i></button>
@@ -32,6 +36,7 @@
       <button class="active" data-panel-tab="maps" role="tab" aria-selected="true"><i data-lucide="map"></i><span>地图</span></button>
       <button data-panel-tab="layers" role="tab" aria-selected="false"><i data-lucide="layers-3"></i><span>图层</span></button>
       <button data-panel-tab="vehicles" role="tab" aria-selected="false"><i data-lucide="truck"></i><span>载具</span></button>
+      <button data-panel-tab="squads" role="tab" aria-selected="false"><i data-lucide="clipboard-list"></i><span>小队</span></button>
       <button data-panel-tab="plan" role="tab" aria-selected="false"><i data-lucide="scan-line"></i><span>建议</span></button>
     </div>
     <div class="mode-switch" id="modeSwitch"><button class="active" data-mode="attack">攻防</button><button data-mode="occupy">占领</button><button data-mode="king">胜者为王</button></div>
@@ -40,6 +45,19 @@
       <button id="stageHome" title="显示全部阶段"><small>当前阶段</small><b id="stageLabel">载入中</b></button>
       <button class="icon-btn" id="nextStage" aria-label="下一个据点" title="下一个据点"><i data-lucide="chevron-right"></i></button>
     </div>
+    <section id="sceneBar" aria-label="地图场景">
+      <div class="scene-selectors">
+        <label>楼层<select id="floorSwitch" aria-label="楼层与室内图"></select></label>
+        <label>事件<select id="eventSwitch" aria-label="大事件前后"></select></label>
+      </div>
+      <div class="scene-hint"><span id="sceneNote"></span>
+        <input id="floorOpacity" type="range" aria-label="室内图透明度" title="室内图透明度" min="0" max="100" value="90" hidden>
+        <label id="sceneCommon" hidden><input type="checkbox" id="showCommon" checked>公共标注</label>
+        <button id="locateScene" hidden>定位</button>
+      </div>
+      <button id="eventNotice" title="查看版本追踪中的天际港记录" hidden></button>
+    </section>
+    <div id="squadPane" class="panel-pane" data-panel-pane="squads"></div>
     <div class="panel-pane active" data-panel-pane="maps"><div class="map-list" id="mapList"></div></div>
     <div class="panel-pane" data-panel-pane="layers">
       <div class="layer-actions"><span id="layerSummary">载入点位数据</span><button id="toggleAllLayers">全部显示</button></div>
@@ -84,7 +102,7 @@
     <div class="panel-footer"><span class="online-dot"></span><div><b>JDI出品，欢迎各路大神加入JDI。</b><small>本地自动保存，数据仅存于此浏览器</small><a href="https://github.com/onlyxiaohuang/deltamap" target="_blank" rel="noopener">onlyxiaohuang/deltamap · 求个 Star</a></div></div>
   </aside>
   <main class="workspace"><div class="canvas-wrap" id="canvasWrap">
-    <canvas id="mapCanvas"></canvas><canvas id="drawCanvas"></canvas><span id="focusSpot" hidden></span>
+    <canvas id="mapCanvas"></canvas><canvas id="drawCanvas"></canvas><span id="focusSpot" hidden></span><button id="pickBanner" hidden>点地图指定任务位置　× 取消</button>
     <div class="loading-state" id="loadingState"><span class="spinner"></span><span>正在载入地图</span></div>
     <div class="tool-rail" id="toolRail" aria-label="绘图工具">
       <button class="tool-btn active" data-tool="hand" aria-label="选择与移动" title="选择与移动 (1) · 空格拖动地图"><i data-lucide="hand"></i></button><span class="rail-divider"></span>
@@ -134,9 +152,26 @@
   </div></main>
 </div>
 <div class="scrim" id="scrim"></div><div class="toast" id="toast" role="status"></div>
-<div class="dialog-backdrop" id="clearDialog"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialogTitle"><div class="dialog-icon"><i data-lucide="trash-2"></i></div><h2 id="dialogTitle">清空当前地图？</h2><p>当前地图上的所有标注将被删除。</p><div class="dialog-actions"><button class="secondary-btn" id="cancelClear">取消</button><button class="danger-btn" id="confirmClear">清空标注</button></div></div></div>
+<div class="dialog-backdrop" id="clearDialog"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialogTitle"><div class="dialog-icon"><i data-lucide="trash-2"></i></div><h2 id="dialogTitle">清空可见标注？</h2><p>将删除当前视图的标注，包括显示中的公共标注。隐藏的楼层与事件方案会保留。</p><div class="dialog-actions"><button class="secondary-btn" id="cancelClear">取消</button><button class="danger-btn" id="confirmClear">清空标注</button></div></div></div>
   <input type="file" id="fileInput" accept="application/json,.json" hidden>
+<dialog id="workbench" aria-label="全面战场工具">
+  <nav id="benchNav">
+    <button id="returnMap"><i data-lucide="arrow-left"></i>返回地图</button>
+    <button data-bench="dmArmory">改枪模拟器</button>
+    <button data-bench="dmPatches">版本追踪</button>
+    <button data-bench="dmRange">靶场记录</button>
+  </nav>
+  <div id="benchBody"><div class="bench-content" id="dmArmory" hidden></div>
+    <div class="bench-content" id="dmPatches" hidden></div>
+    <iframe class="bench-content" id="dmRange" title="靶场记录" hidden></iframe>
+  </div>
+  <div id="benchToast" role="status" hidden></div>
+</dialog>
 <script src="assets/lib/lucide.min.js"></script><script src="assets/data/king-maps.js"></script><script src="assets/data/attack-reference.js"></script>
 <script src="vehicle-data.js"></script><script src="battle-tables.js"></script>
-<script src="tactics.js"></script><script src="battle-panel.js"></script><script src="app.js"></script>
+<script src="tactics.js"></script><script src="battle-panel.js"></script><script src="assets/data/scenes.js"></script>
+<script src="field-scenes.js"></script><script src="squads.js"></script>
+<script src="assets/data/armory-data.js"></script><script src="assets/data/patches.js"></script>
+<script src="armory.js"></script><script src="patch-watch.js"></script>
+<script src="workbench.js"></script><script src="app.js"></script>
 </body></html>
