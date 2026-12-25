@@ -11,6 +11,7 @@
       floor.note='社区室内图上的结构路标。点选路标定位，桥面和下方水道分层判读。';
     }
     list.push(...extra);
+    if(list.every(f=>f.stage))list.sort((a,b)=>a.stage-b.stage);
   }
   let style='plan';
   function wantsPlan(f){
@@ -63,7 +64,7 @@
   function section(f){
     if(!cache.has(f)){
       const paths={};
-      for(const k of ['surface','lines','zone'])if(f[k])paths[k]=new Path2D(f[k]);
+      for(const k of ['surface','lines','zone','outline'])if(f[k])paths[k]=new Path2D(f[k]);
       cache.set(f,paths);
     }
     return cache.get(f);
@@ -78,13 +79,17 @@
       guides(ctx,f,s);drawStairs(ctx,f,s);ctx.restore();return;
     }
     if(!f.model||entry?.status==='loading')return;
-    const {surface,lines,zone}=section(f);
+    const {surface,lines,zone,outline}=section(f);
     ctx.save();
     ctx.translate(view.x,view.y);ctx.scale(s,s);
     ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();
     ctx.globalAlpha=opacity;
     ctx.fillStyle='#061417db';ctx.fillRect(x,y,w,h);
     ctx.lineWidth=1.15/s;ctx.lineCap='round';ctx.lineJoin='round';
+    if(outline){
+      ctx.fillStyle='#88bebb47';ctx.fill(outline,'evenodd');
+      ctx.strokeStyle='#a4cdd1';ctx.setLineDash([5/s,4/s]);ctx.stroke(outline);ctx.setLineDash([]);
+    }
     if(surface){
       ctx.fillStyle='#286e6d';ctx.fill(surface,'evenodd');
       ctx.strokeStyle='#72e1d6c7';ctx.stroke(surface);
@@ -103,10 +108,16 @@
     ctx.lineWidth=2/s;ctx.strokeStyle='#79d5c5b0';ctx.strokeRect(x,y,w,h);
     ctx.restore();
   }
-  function labels(ctx,f,project,opacity,avoid){
+  // Keep original indices for location buttons while hiding other modes' labels.
+  function inMode(name,mode){
+    if(name.startsWith('攻防 '))return mode==='attack';
+    if(name.startsWith('胜者 '))return mode==='king';
+    return true;
+  }
+  function labels(ctx,f,project,opacity,avoid,mode){
     if(!f?.marks||!opacity||!document.getElementById('indoorNames').checked)return;
     const scale=ctx.getTransform().a,W=ctx.canvas.width/scale,H=ctx.canvas.height/scale;
-    const points=f.marks.map(([x,y,name,type])=>({...project({x,y}),name,type}));
+    const points=f.marks.filter(m=>inMode(m[2],mode)).map(([x,y,name,type])=>({...project({x,y}),name,type}));
     const occupied=points.map(({x,y})=>[x-10,y-10,20,20]);
     for(const {x,y} of avoid)occupied.push([x-16,y-16,32,32]);
     const free=(x,y,w,h)=>x>=4&&x+w<W-4&&y>=5&&y+h<H-4&&
@@ -143,14 +154,15 @@
   }
   function paired(id,f,event){
     if(!event)return;
-    if(f?.pair)return floors[id]?.find(v=>v.pair===f.pair&&v.only===event);
-    if(!f||f.model)return floors[id]?.find(v=>v.pair&&v.only===event);
+    const list=SceneData.floors[id]||[];
+    if(f?.pair)return list.find(v=>v.pair===f.pair&&v.only===event);
+    if(!f)return list.find(v=>v.pair&&v.only===event);
   }
   function render(id,f,canEdit,mode,failed=false){
     const root=document.getElementById('indoorPanel');
     root.hidden=!f?.marks;
     if(root.hidden)return;
-    const all=SceneData.floors[id].filter(i=>i.marks&&(!i.kingOnly||mode==='king'));
+    const all=SceneData.floors[id].filter(i=>i.marks&&FieldScenes.available(i,mode));
     for(const button of root.querySelectorAll('[data-indoor-move]'))button.disabled=!canEdit||all.length<2;
     const enabled=!!(f.model&&f.file),plan=wantsPlan(f)&&!failed;
     const picker=root.querySelector('.indoor-styles');
@@ -163,11 +175,12 @@
     const key=root.querySelector('.plan-key');
     key.hidden=!plan||(!enabled&&!IndoorAtlas.stairs[f.id]);
     key.querySelector('.plan-up').hidden=!IndoorAtlas.stairs[f.id];
+    key.querySelector('.plan-outline').hidden=!f.traced;
     key.querySelector('.plan-gap').hidden=!f.hatched;
     key.querySelector('.plan-obstacle').hidden=!enabled;
     key.querySelector('span').hidden=!enabled;
-    if(root.dataset.floor===f.id&&root.dataset.display===String(plan)&&root.dataset.error===String(failed))return;
-    root.dataset.floor=f.id;
+    if(root.dataset.mode===mode&&root.dataset.floor===f.id&&root.dataset.display===String(plan)&&root.dataset.error===String(failed))return;
+    root.dataset.floor=f.id;root.dataset.mode=mode;
     root.dataset.display=String(plan);
     root.dataset.error=String(failed);
     root.scrollTop=0;
@@ -177,6 +190,7 @@
     const list=root.querySelector('.indoor-locations');
     list.replaceChildren(...f.marks.map(([x,y,name,type],idx)=>{
       const b=document.createElement('button');
+      b.hidden=!inMode(name,mode);
       b.type='button';b.textContent=name;b.dataset.indoorPlace=idx;b.title='定位到'+name;
       if(type)b.className='indoor-'+type;
       return b;
@@ -190,7 +204,7 @@
       if(b.dataset.indoorStyle){
         style=b.dataset.indoorStyle;refresh();draw();
       }else if(b.dataset.indoorMove){
-        const list=SceneData.floors[map()].filter(item=>item.marks&&(!item.kingOnly||mode()==='king'));
+        const list=SceneData.floors[map()].filter(item=>item.marks&&FieldScenes.available(item,mode()));
         choose(list[(list.indexOf(f)+Number(b.dataset.indoorMove)+list.length)%list.length].id);
       }else if(b.dataset.indoorPlace!=null){
         const [x,y]=f.marks[Number(b.dataset.indoorPlace)];focus({x,y});
@@ -198,10 +212,11 @@
     };
   }
   function caption(f){
+    if(f.traced)return wantsPlan(f)?'俯视 · 含底图投影':'剖线 · 含底图投影';
     if(wantsPlan(f))return '约 '+Math.round(f.level)+' m · 俯视';
     if(f.model==='surface')return '约 '+Math.round(f.level)+' m · 采样';
     if(f.model)return '约 '+Math.round(f.level)+' m · 剖面';
     return '';
   }
-  window.Structures={paint,labels,paired,render,attach,caption,wantsPlan};
+  window.Structures={inMode,paint,labels,paired,render,attach,caption,wantsPlan};
 })();

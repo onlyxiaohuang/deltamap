@@ -27,6 +27,7 @@
 .indoor-legend.plan-key .plan-obstacle:before{background:#69787c;border-color:#8d9c9f}
 .indoor-legend.plan-key .plan-up:before{content:'↗';font:14px/10px sans-serif;color:#ffcf79;background:none;border:none}
 .indoor-legend.plan-key .plan-gap:before{background:repeating-linear-gradient(-45deg,#b0976a,#b0976a 1px,#544e41 1px,#544e41 3px);border-color:#b0976a}
+.indoor-legend.plan-key .plan-outline:before{background:#94b6b6;border-color:#93dfdc}
 .indoor-note{overflow-wrap:anywhere}
 @media(min-height:751px){#indoorPanel{max-height:min(256px,29vh)}}
 @media(min-height:655px) and (max-height:750px){#indoorPanel{max-height:30vh}}

@@ -205,15 +205,16 @@ function renderScene(){
     fl.dataset.key=key;
     fl.replaceChildren(new Option('公共层',''));
     for(const item of FieldScenes.floors(current)){
-      if(item.kingOnly&&mode!=='king')continue;
+      if(!FieldScenes.available(item,mode))continue;
       fl.add(new Option((item.model?'':item.file?'室内 · ':'标绘 · ')+item.label,item.id));
     }
-    const pair=current==='yz'?['震前','震后']:current==='dsc'?['卫星坠落前','卫星坠落后']:[];
+    const pair=current==='yz'?['震前','震后']:current==='dsc'?['卫星坠落前','卫星坠落后']:
+      current==='wmsyh'?['大仓 · 地形参考','巨坑 · 地形参考']:current==='ljd'?['监视区 · 事件前','监视区 · 事件后']:[];
     ev.replaceChildren(new Option('常规视图',''),new Option(info?.before||pair[0]||'事件前 · 标绘','before'),new Option(info?.after||pair[1]||'事件后 · 标绘','after'));
   }
   fl.value=floor;ev.value=event;
   fl.title=fl.selectedOptions[0]?.text||'';ev.title=ev.selectedOptions[0]?.text||'';fl.disabled=ev.disabled=!canEdit();
-  const count=SceneData.floors[current]?.length;
+  const count=SceneData.floors[current]?.filter(i=>FieldScenes.available(i,mode)).length;
   const image=floorImage(),failed=image?.status==='error';
   const msg=failed?(f?.model?'缺图 · 已用剖线':'室内图缺失'):image?.status==='loading'?'载入室内图…':
     f?.model?Structures.caption(f):f?'社区室内图':
@@ -257,7 +258,8 @@ function finishPick(point,reopen=false){
 function attachScenes(){
   const choose=floor=>{
     const target=SceneData.floors[current]?.find(f=>f.id===floor);
-    selectScene({floor,event:target?.only||(floor==='ascent-c-interior'||activeFloor()?.only&&!phaseInfo()?'':activeScene().event)});
+    const last=activeFloor()?.only&&!phaseInfo()?'':activeScene().event;
+    selectScene({floor,event:FieldScenes.eventFor(current,mode,target,last)});
   };
   $('#floorSwitch').onchange=e=>choose(e.target.value);
   Structures.attach({get:activeFloor,map:()=>current,mode:()=>mode,focus:focusWorld,choose,draw,refresh:renderScene});
@@ -265,7 +267,7 @@ function attachScenes(){
     const event=e.target.value,f=activeFloor();
     const peer=activeScene().floor&&!f?null:Structures.paired(current,f,event);
     const matched=peer?peer.id:(!activeScene().floor&&event==='after'&&current==='tjg'&&mode!=='occupy'?'tjg-c3-212':'');
-    const reset=f&&(f.only&&f.only!==event||phaseInfo()&&event&&f.id==='ascent-c-interior');
+    const reset=f&&(f.only&&f.only!==event||phaseInfo()&&event&&FieldScenes.eventFor(current,mode,f,event)!==event);
     selectScene({event,floor:matched||(reset?'':activeScene().floor)});
   };
   $('#locateScene').onclick=focusScene;
@@ -351,7 +353,8 @@ function setStage(index){
   const phase=phaseInfo();
   if(activeScene().event&&phase&&(index===phase.start||index===phase.end)){
     const event=index===phase.end?'after':'before';
-    return selectScene({event,floor:activeFloor()?.only?'':activeScene().floor});
+    const f=activeFloor(),peer=f&&Structures.paired(current,f,event);
+    return selectScene({event,floor:peer?.id||(f?.only?'':activeScene().floor)});
   }
   if(index>=count)return;
   clearFocus();finishPick();
@@ -501,7 +504,7 @@ function draw(ctx=dc,w,h,clear=true){
   const floor=activeFloor(),opacity=Number($("#floorOpacity").value)/100;
   Structures.paint(ctx,floor,floorImage(),view,opacity);
   drawBoundaries(ctx);drawPois(ctx);
-  if(floor?.marks)Structures.labels(ctx,floor,w2s,opacity,currentPois().filter(p=>project.layers[p.category]).map(w2s));
+  if(floor?.marks)Structures.labels(ctx,floor,w2s,opacity,currentPois().filter(p=>project.layers[p.category]).map(w2s),mode);
   drawCallouts(ctx);
   for(const o of objects()){
     if(live&&pointer?.removed?.has(o))continue;

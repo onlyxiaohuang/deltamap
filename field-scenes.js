@@ -11,10 +11,22 @@
     if(id==='jq')return {start:3,end:4,before:'C1 炸毁前 · C1 / C2',after:'C1 炸毁后 · C2'};
     return null;
   }
+  function available(f,mode){
+    return (!f.kingOnly||mode==='king')&&(!f.attackOnly||mode==='attack');
+  }
+  // Picking an unrelated sector must release the previous event's stage lock.
+  function eventFor(id,mode,f,old){
+    if(f?.only)return f.only;
+    if(!f?.stage||!old)return old||'';
+    const p=phase(id,mode);
+    if(!p)return '';
+    if(f.sharedPhase||f.stage===(old==='before'?p.start:p.end))return old;
+    return '';
+  }
   function scene(id,mode,raw){
     const f=floors(id).find(f=>f.id===raw?.floor);
     const event=['before','after'].includes(raw?.event)?raw.event:'';
-    return {floor:f&&(!f.kingOnly||mode==='king')&&(!f.only||f.only===event)?f.id:'',event};
+    return {floor:f&&available(f,mode)&&(!f.only||f.only===event)?f.id:'',event};
   }
   function hydrate(target,source=target){
     const scenes={},squads={};
@@ -83,5 +95,5 @@
     }
     ctx.restore();
   }
-  window.FieldScenes={hydrate,visible,scene,floors,phase,image,overlay,flags};
+  window.FieldScenes={available,eventFor,hydrate,visible,scene,floors,phase,image,overlay,flags};
 })();
