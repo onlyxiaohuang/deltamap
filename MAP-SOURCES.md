@@ -1,5 +1,9 @@
 # 三角洲行动地图和载具图标来源
 
+## v1.6.1 透明室内图
+
+新增金字塔 3、天际港 4、余震 9、风暴眼 6、克劳狄斗兽场 12 张透明俯视图，按楼层几何重新绘制。共计 34 张，文件名按楼层 ID 加 `-section.webp`。参见[结构示意、范围限制和来源](STRUCTURES.md)。
+
 ## v1.5.0 室内图与事件阶段
 
 [社区室内图](https://github.com/Deng0430/delta-force-tactical-map/tree/a21359f2dbd149905919cc031f4fa8eef68bd052/apps/2d/public/maps)和[阶段配置](https://github.com/Deng0430/delta-force-tactical-map/tree/a21359f2dbd149905919cc031f4fa8eef68bd052/apps/2d/src/config)取自同一修订。许可见 [MIT 声明](assets/COMMUNITY-LICENSE.txt)。室内图以原始 WebP 随包保存，文件名由目录和图名组成。将经纬平面坐标转为横向经度乘 16，纵向纬度乘负 16，绘制在 4096 × 4096 底图上。

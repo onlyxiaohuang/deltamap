@@ -18,3 +18,15 @@
 #sceneBar:has(#indoorPanel:not([hidden])) .scene-selectors{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}
 @media(max-height:750px){#indoorPanel{max-height:24vh}.indoor-note{font-size:10px}}
 @media(max-height:540px){#indoorPanel{max-height:78px}}
+.indoor-styles{display:flex;border:1px solid #354642;border-radius:4px;margin-top:7px;overflow:hidden}
+#indoorPanel .indoor-styles button{flex:1;padding:5px 3px;border-radius:0;border:0;background:#121c1a;color:#b2c2bc;font-size:11px}
+#indoorPanel .indoor-styles button[aria-pressed=true]{background:#384730;color:#e2f3ab;font-weight:650}
+#indoorPanel .indoor-styles button:hover{background:#32433a;color:white}
+.indoor-legend.plan-key{flex-wrap:wrap;gap:5px 9px;color:#c1ceca}
+.indoor-legend.plan-key span:before{background:#cbc8b8;border:1px solid #dedbce;border-radius:1px}
+.indoor-legend.plan-key .plan-obstacle:before{background:#69787c;border-color:#8d9c9f}
+.indoor-legend.plan-key .plan-up:before{content:'↗';font:14px/10px sans-serif;color:#ffcf79;background:none;border:none}
+.indoor-legend.plan-key .plan-gap:before{background:repeating-linear-gradient(-45deg,#b0976a,#b0976a 1px,#544e41 1px,#544e41 3px);border-color:#b0976a}
+.indoor-note{overflow-wrap:anywhere}
+@media(min-height:751px){#indoorPanel{max-height:min(256px,29vh)}}
+@media(min-height:655px) and (max-height:750px){#indoorPanel{max-height:30vh}}

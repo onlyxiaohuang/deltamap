@@ -12,7 +12,7 @@
 <div class="app-shell">
   <header class="topbar">
     <button class="icon-btn" id="mapPanelButton" aria-label="展开或收起地图列表" title="展开或收起地图列表" aria-controls="mapPanel" aria-expanded="true"><i data-lucide="panel-left"></i></button>
-    <a class="brand" href="#" aria-label="DeltaMap"><span class="brand-mark">Δ</span><span class="brand-copy"><b>DELTAMAP</b><small>战术地图 v1.6.0</small></span></a>
+    <a class="brand" href="#" aria-label="DeltaMap"><span class="brand-mark">Δ</span><span class="brand-copy"><b>DELTAMAP</b><small>战术地图 v1.6.1</small></span></a>
     <div class="topbar-divider"></div><div class="map-heading"><span class="mode-label">全面战场</span><strong id="currentMapTitle">攀升</strong></div>
     <div class="save-state" id="saveState" aria-live="polite"><span class="save-dot"></span><span>已保存</span></div>
     <div class="topbar-actions">
@@ -62,7 +62,14 @@
           <button type="button" data-indoor-move="1" title="下一张结构图" aria-label="下一张结构图">›</button>
           <label><input id="indoorNames" type="checkbox" checked>路标</label>
         </div>
-        <div class="indoor-legend"><span>采样面</span><span class="indoor-gold">剖线</span><span class="indoor-blue">重生位</span><small>通行待核</small></div>
+        <div class="indoor-styles" role="group" aria-label="室内图显示方式" hidden>
+          <button type="button" data-indoor-style="plan" aria-pressed="true">室内俯视图</button>
+          <button type="button" data-indoor-style="slice" aria-pressed="false">结构剖线</button>
+        </div>
+        <div class="indoor-legend plan-key" hidden>
+          <span>地面</span><span class="plan-obstacle">凸起结构</span><span class="plan-up">上行</span><span class="plan-gap">缺面区</span>
+        </div>
+        <div class="indoor-legend slice-key"><span>采样面</span><span class="indoor-gold">剖线</span><span class="indoor-blue">重生位</span><small>通行待核</small></div>
         <div class="indoor-locations" role="group" aria-label="定位结构路标"></div>
         <div class="indoor-note"></div>
       </div>

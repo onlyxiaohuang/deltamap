@@ -8,8 +8,8 @@ using System.Reflection;
 [assembly: AssemblyProduct("DeltaMap 战术地图")]
 [assembly: AssemblyDescription("轻量化三角洲全面战场地图编辑工具")]
 [assembly: AssemblyCompany("JDI")]
-[assembly: AssemblyVersion("1.6.0.0")]
-[assembly: AssemblyFileVersion("1.6.0.0")]
+[assembly: AssemblyVersion("1.6.1.0")]
+[assembly: AssemblyFileVersion("1.6.1.0")]
 
 internal static class Program
 {
@@ -90,6 +90,40 @@ internal static class Program
             "assets/structures.css",
             "assets/data/armory-data.js",
             "assets/data/patches.js",
+            Path.Combine("assets", "interiors", "jzt-d1-section.webp"),
+            Path.Combine("assets", "interiors", "jzt-d1-rim-section.webp"),
+            Path.Combine("assets", "interiors", "jzt-d2-section.webp"),
+            Path.Combine("assets", "interiors", "tjg-c3-193-section.webp"),
+            Path.Combine("assets", "interiors", "tjg-c3-205-section.webp"),
+            Path.Combine("assets", "interiors", "tjg-c3-212-section.webp"),
+            Path.Combine("assets", "interiors", "tjg-c3-217-section.webp"),
+            Path.Combine("assets", "interiors", "yz-a-sub-section.webp"),
+            Path.Combine("assets", "interiors", "yz-a-section.webp"),
+            Path.Combine("assets", "interiors", "yz-garage-section.webp"),
+            Path.Combine("assets", "interiors", "yz-b-before-section.webp"),
+            Path.Combine("assets", "interiors", "yz-b-after-section.webp"),
+            Path.Combine("assets", "interiors", "yz-c1-section.webp"),
+            Path.Combine("assets", "interiors", "yz-c2-section.webp"),
+            Path.Combine("assets", "interiors", "yz-d1-section.webp"),
+            Path.Combine("assets", "interiors", "yz-d2-section.webp"),
+            Path.Combine("assets", "interiors", "hdz-a-section.webp"),
+            Path.Combine("assets", "interiors", "hdz-b-section.webp"),
+            Path.Combine("assets", "interiors", "hdz-c-section.webp"),
+            Path.Combine("assets", "interiors", "hdz-e1-section.webp"),
+            Path.Combine("assets", "interiors", "hdz-e2-section.webp"),
+            Path.Combine("assets", "interiors", "hdz-e1-high-section.webp"),
+            Path.Combine("assets", "interiors", "dsc-a-section.webp"),
+            Path.Combine("assets", "interiors", "dsc-a-high-section.webp"),
+            Path.Combine("assets", "interiors", "dsc-b-low-section.webp"),
+            Path.Combine("assets", "interiors", "dsc-b-main-section.webp"),
+            Path.Combine("assets", "interiors", "dsc-b-roof-section.webp"),
+            Path.Combine("assets", "interiors", "dsc-c2-section.webp"),
+            Path.Combine("assets", "interiors", "dsc-c1-section.webp"),
+            Path.Combine("assets", "interiors", "dsc-c1-high-section.webp"),
+            Path.Combine("assets", "interiors", "dsc-stands-section.webp"),
+            Path.Combine("assets", "interiors", "dsc-arena-before-section.webp"),
+            Path.Combine("assets", "interiors", "dsc-arena-after-section.webp"),
+            Path.Combine("assets", "interiors", "dsc-sub-section.webp"),
             Path.Combine("assets", "interiors", "ascent-c-section.webp"),
             Path.Combine("assets", "interiors", "ascent-d2-section.webp"),
             Path.Combine("assets", "interiors", "brokentrack-b-under-bridge.webp"),

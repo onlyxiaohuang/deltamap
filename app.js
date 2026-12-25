@@ -184,7 +184,8 @@ function activeGroups(){
   return result;
 }
 function floorImage(){
-  return FieldScenes.image(activeFloor(),()=>{renderScene();queue()});
+  const f=activeFloor();
+  if(Structures.wantsPlan(f))return FieldScenes.image(f,()=>{if(f===activeFloor()){renderScene();queue()}});
 }
 function focusScene(){
   const f=activeFloor(),points=currentPois().filter(p=>p.category==='objective');
@@ -213,13 +214,15 @@ function renderScene(){
   fl.value=floor;ev.value=event;
   fl.title=fl.selectedOptions[0]?.text||'';ev.title=ev.selectedOptions[0]?.text||'';fl.disabled=ev.disabled=!canEdit();
   const count=SceneData.floors[current]?.length;
-  const msg=f?.model?Structures.caption(f):f?(floorImage().status==='error'?'室内图缺失':floorImage().status==='loading'?'载入室内图…':'社区室内图'):
+  const image=floorImage(),failed=image?.status==='error';
+  const msg=failed?(f?.model?'缺图 · 已用剖线':'室内图缺失'):image?.status==='loading'?'载入室内图…':
+    f?.model?Structures.caption(f):f?'社区室内图':
     floor?'手动分层 · 共用底图':event&&info?(mode==='king'?'社区阶段参考':eventLayer()?'社区点位与边界':'腾讯阶段点位'):
     event?'手动方案 · 共用底图':count?count+' 张结构图':'手动分层标绘';
   $('#sceneNote').textContent=msg;
   $('#sceneNote').title=scopeDescription()+' · '+msg;
   $('#floorOpacity').hidden=!f;
-  Structures.render(current,f,canEdit(),mode);
+  Structures.render(current,f,canEdit(),mode,failed);
   $('#sceneCommon').hidden=!floor&&!event;
   $('#locateScene').hidden=!f&&!(info&&event);
   const notice=$('#eventNotice');
@@ -257,7 +260,7 @@ function attachScenes(){
     selectScene({floor,event:target?.only||(floor==='ascent-c-interior'||activeFloor()?.only&&!phaseInfo()?'':activeScene().event)});
   };
   $('#floorSwitch').onchange=e=>choose(e.target.value);
-  Structures.attach({get:activeFloor,map:()=>current,mode:()=>mode,focus:focusWorld,choose,draw});
+  Structures.attach({get:activeFloor,map:()=>current,mode:()=>mode,focus:focusWorld,choose,draw,refresh:renderScene});
   $('#eventSwitch').onchange=e=>{
     const event=e.target.value,f=activeFloor();
     const peer=activeScene().floor&&!f?null:Structures.paired(current,f,event);
@@ -496,8 +499,7 @@ function draw(ctx=dc,w,h,clear=true){
   const r=wrap.getBoundingClientRect(),live=ctx===dc;
   if(clear)ctx.clearRect(0,0,w||r.width,h||r.height);
   const floor=activeFloor(),opacity=Number($("#floorOpacity").value)/100;
-  FieldScenes.overlay(ctx,floor,floorImage(),view,opacity);
-  Structures.paint(ctx,floor,view,opacity);
+  Structures.paint(ctx,floor,floorImage(),view,opacity);
   drawBoundaries(ctx);drawPois(ctx);
   if(floor?.marks)Structures.labels(ctx,floor,w2s,opacity,currentPois().filter(p=>project.layers[p.category]).map(w2s));
   drawCallouts(ctx);
@@ -1130,7 +1132,8 @@ async function png(){const scope=scopeDescription(),floor=floorImage();const pau
     if(icon&&!localSymbols[icon])wait.push(getPoiIcon(icon).promise);
   }
   await Promise.all(wait);
-  if(floor&&floor.status!=='ready')return toast('室内图未载入，请重试');
+  if(floor!==floorImage())return toast('室内图显示已改变，请重新导出');
+  if(floor&&floor.status!=='ready'&&!activeFloor()?.model)return toast('室内图未载入，请重试');
   if(current!==m.id||scope!==scopeDescription()||JSON.stringify(view)!==pausedView)return toast('视图已切换，请重新导出');let ratio=Math.min(2,devicePixelRatio||1),out=document.createElement('canvas');out.width=Math.round(r.width*ratio);out.height=Math.round(r.height*ratio);let ctx=out.getContext('2d');ctx.scale(ratio,ratio);renderMap(ctx,r.width,r.height);draw(ctx,r.width,r.height,false);ctx.fillStyle='#0a0c09c7';ctx.fillRect(14,14,Math.min(385,r.width-28),43);ctx.fillStyle='#d5f249';ctx.font='700 11px sans-serif';ctx.fillText('DELTAMAP',25,31);ctx.fillStyle='#f1f4ed';ctx.font='600 13px "Microsoft YaHei",sans-serif';ctx.fillText(m.name+" · "+scope,25,49,Math.min(362,r.width-50));out.toBlob(blob=>{if(!blob)return toast('导出失败');download(blob,`DeltaMap-${m.name}-${stamp()}.png`);toast('PNG 已导出')},'image/png')}
 function json(){save(true);download(new Blob([JSON.stringify({...project,exportedAt:Date.now()},null,2)],{type:'application/json'}),`DeltaMap-战术方案-${stamp()}.json`);toast('战术文件已导出')}function download(blob,name){let u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1e3)}function stamp(){let n=new Date(),p=v=>String(v).padStart(2,'0');return`${n.getFullYear()}${p(n.getMonth()+1)}${p(n.getDate())}-${p(n.getHours())}${p(n.getMinutes())}`}
 async function importFile(file){if(!canEdit())return;hideText();cancelCallout();try{let p=JSON.parse(await file.text());if(!canEdit())return;if(p.version!==1||!p.drawings)throw 0;let next=blank();MAPS.forEach(m=>{next.drawings[m.id]=Array.isArray(p.drawings[m.id])?p.drawings[m.id]:[];next.callouts[m.id]=Array.isArray(p.callouts?.[m.id])?p.callouts[m.id]:[]});next.layers={...defaultLayers(),...(p.layers||{})};next.stages=p.stages||{};FieldScenes.hydrate(next,p);next.mode=cleanMode(p.mode);next.currentMap=MAPS.some(m=>m.id===p.currentMap)?p.currentMap:current;project=next;current=next.currentMap;mode=next.mode;finishPick();squadPanel?.reset();list();$$('#modeSwitch button').forEach(button=>button.classList.toggle('active',button.dataset.mode===mode));$("#currentMapTitle").textContent=MAPS.find(m=>m.id===current).name;resetHistory();counts();renderLayers();renderCalloutList();renderStage();loadPois(current);save(true);fitted=false;fit();if(activeFloor())focusScene();toast('战术文件已恢复')}catch{toast('无法读取该战术文件')}}

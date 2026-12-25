@@ -12,6 +12,53 @@
     }
     list.push(...extra);
   }
+  let style='plan';
+  function wantsPlan(f){
+    return Boolean(f?.file&&(!f.model||style==='plan'));
+  }
+  function guides(ctx,f,s){
+    if(!f.guides)return;
+    for(const [x1,y1,x2,y2] of f.guides){
+      ctx.save();ctx.translate(x1,y1);ctx.rotate(Math.atan2(y2-y1,x2-x1));
+      const len=Math.hypot(x2-x1,y2-y1);
+      for(const [color,width] of [['#1e201dd9',4],['#ffcd77',2]]){
+        ctx.strokeStyle=color;ctx.lineWidth=width/s;
+        ctx.setLineDash([7/s,5/s]);ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(len,0);ctx.stroke();
+        ctx.setLineDash([]);ctx.beginPath();ctx.moveTo(len-10/s,-6/s);ctx.lineTo(len,0);ctx.lineTo(len-10/s,6/s);ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+  // Draw rising flights separately from horizontal landings. A repeated
+  // projected flight shares its footprint with the stairs directly above.
+  function drawStairs(ctx,f,s){
+    const paths=IndoorAtlas.stairs[f.id];
+    if(!paths)return;
+    for(const points of paths){
+      const width=f.id.startsWith('tjg-')?4.5:4;
+      for(let i=1;i<points.length;i++){
+        const [x,y,z]=points[i-1],[u,v,h]=points[i];
+        const len=Math.hypot(u-x,v-y);
+        if(!len)continue;
+        ctx.save();ctx.translate(x,y);ctx.rotate(Math.atan2(v-y,u-x));
+        ctx.fillStyle='#d1d1c2';ctx.fillRect(0,-width/2,len,width);
+        if(h>z){
+          ctx.lineWidth=Math.max(.28,.8/s);ctx.strokeStyle='#34494c';ctx.strokeRect(0,-width/2,len,width);
+          const n=Math.max(3,Math.floor(len*s/3.2));
+          ctx.beginPath();
+          for(let j=1;j<n;j++){
+            ctx.moveTo(j*len/n,-width/2);ctx.lineTo(j*len/n,width/2);
+          }
+          ctx.stroke();
+          const tip=Math.min(3.2,len*.32);
+          ctx.beginPath();ctx.moveTo(.6,0);ctx.lineTo(len-.4,0);ctx.moveTo(len-tip,-1.4);ctx.lineTo(len-.4,0);ctx.lineTo(len-tip,1.4);
+          ctx.lineJoin='round';ctx.strokeStyle='#122529';ctx.lineWidth=Math.max(1.75,2.8/s);ctx.stroke();
+          ctx.strokeStyle='#fed686';ctx.lineWidth=Math.max(.64,1.25/s);ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+  }
   const cache=new WeakMap();
   function section(f){
     if(!cache.has(f)){
@@ -21,10 +68,17 @@
     }
     return cache.get(f);
   }
-  function paint(ctx,f,view,opacity){
-    if(!f?.model||opacity<=0)return;
-    const {surface,lines,zone}=section(f),s=view.scale;
-    const {x,y,w,h}=f;
+  function paint(ctx,f,entry,view,opacity){
+    if(!f||opacity<=0)return;
+    const s=view.scale,{x,y,w,h}=f;
+    if(wantsPlan(f)&&entry?.status==='ready'){
+      FieldScenes.overlay(ctx,f,entry,view,opacity);
+      if(!f.guides&&!IndoorAtlas.stairs[f.id])return;
+      ctx.save();ctx.translate(view.x,view.y);ctx.scale(s,s);ctx.globalAlpha=opacity;
+      guides(ctx,f,s);drawStairs(ctx,f,s);ctx.restore();return;
+    }
+    if(!f.model||entry?.status==='loading')return;
+    const {surface,lines,zone}=section(f);
     ctx.save();
     ctx.translate(view.x,view.y);ctx.scale(s,s);
     ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();
@@ -39,16 +93,7 @@
     if(zone){
       ctx.setLineDash([5/s,4/s]);ctx.strokeStyle='#f6f4bf';ctx.stroke(zone);ctx.setLineDash([]);
     }
-    if(f.guides){
-      ctx.strokeStyle='#ffcd77';ctx.lineWidth=2/s;
-      for(const [x1,y1,x2,y2] of f.guides){
-        ctx.save();ctx.translate(x1,y1);ctx.rotate(Math.atan2(y2-y1,x2-x1));
-        const len=Math.hypot(x2-x1,y2-y1);
-        ctx.setLineDash([7/s,5/s]);ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(len,0);ctx.stroke();
-        ctx.setLineDash([]);ctx.beginPath();ctx.moveTo(len-10/s,-6/s);ctx.lineTo(len,0);ctx.lineTo(len-10/s,6/s);ctx.stroke();
-        ctx.restore();
-      }
-    }
+    guides(ctx,f,s);
     if(f.elevations){
       ctx.lineWidth=1.4/s;ctx.strokeStyle='#afd9ff';ctx.fillStyle='#103770';
       for(const [px,py] of f.elevations){
@@ -101,21 +146,34 @@
     if(f?.pair)return floors[id]?.find(v=>v.pair===f.pair&&v.only===event);
     if(!f||f.model)return floors[id]?.find(v=>v.pair&&v.only===event);
   }
-  function render(id,f,canEdit,mode){
+  function render(id,f,canEdit,mode,failed=false){
     const root=document.getElementById('indoorPanel');
     root.hidden=!f?.marks;
     if(root.hidden)return;
     const all=SceneData.floors[id].filter(i=>i.marks&&(!i.kingOnly||mode==='king'));
     for(const button of root.querySelectorAll('[data-indoor-move]'))button.disabled=!canEdit||all.length<2;
-    if(root.dataset.floor===f.id)return;
-    root.dataset.floor=f.id;
-    root.scrollTop=0;
-    root.querySelector('strong').textContent=f.label;
-    const legend=root.querySelector('.indoor-legend');
-    legend.hidden=!f.model;
+    const enabled=!!(f.model&&f.file),plan=wantsPlan(f)&&!failed;
+    const picker=root.querySelector('.indoor-styles');
+    picker.hidden=!enabled;
+    for(const b of picker.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.indoorStyle===style));
+    const legend=root.querySelector('.slice-key');
+    legend.hidden=!f.model||plan;
     legend.querySelector('.indoor-gold').hidden=!f.lines;
     legend.querySelector('.indoor-blue').hidden=!f.elevations;
-    root.querySelector('.indoor-note').textContent=f.note;
+    const key=root.querySelector('.plan-key');
+    key.hidden=!plan||(!enabled&&!IndoorAtlas.stairs[f.id]);
+    key.querySelector('.plan-up').hidden=!IndoorAtlas.stairs[f.id];
+    key.querySelector('.plan-gap').hidden=!f.hatched;
+    key.querySelector('.plan-obstacle').hidden=!enabled;
+    key.querySelector('span').hidden=!enabled;
+    if(root.dataset.floor===f.id&&root.dataset.display===String(plan)&&root.dataset.error===String(failed))return;
+    root.dataset.floor=f.id;
+    root.dataset.display=String(plan);
+    root.dataset.error=String(failed);
+    root.scrollTop=0;
+    root.querySelector('strong').textContent=f.label;
+    const note=plan&&f.hatched?'斜纹仅示历史据点缺面区。':failed&&f.model?'室内图缺失，已切回剖线。':'';
+    root.querySelector('.indoor-note').textContent=note+f.note;
     const list=root.querySelector('.indoor-locations');
     list.replaceChildren(...f.marks.map(([x,y,name,type],idx)=>{
       const b=document.createElement('button');
@@ -124,12 +182,14 @@
       return b;
     }));
   }
-  function attach({get,map,mode,choose,focus,draw}){
+  function attach({get,map,mode,choose,focus,draw,refresh}){
     document.getElementById('indoorNames').onchange=()=>draw();
     document.getElementById('indoorPanel').onclick=e=>{
       const b=e.target.closest('button'),f=get();
       if(!b||!f)return;
-      if(b.dataset.indoorMove){
+      if(b.dataset.indoorStyle){
+        style=b.dataset.indoorStyle;refresh();draw();
+      }else if(b.dataset.indoorMove){
         const list=SceneData.floors[map()].filter(item=>item.marks&&(!item.kingOnly||mode()==='king'));
         choose(list[(list.indexOf(f)+Number(b.dataset.indoorMove)+list.length)%list.length].id);
       }else if(b.dataset.indoorPlace!=null){
@@ -138,9 +198,10 @@
     };
   }
   function caption(f){
+    if(wantsPlan(f))return '约 '+Math.round(f.level)+' m · 俯视';
     if(f.model==='surface')return '约 '+Math.round(f.level)+' m · 采样';
     if(f.model)return '约 '+Math.round(f.level)+' m · 剖面';
     return '';
   }
-  window.Structures={paint,labels,paired,render,attach,caption};
+  window.Structures={paint,labels,paired,render,attach,caption,wantsPlan};
 })();
