@@ -78,8 +78,8 @@ function restore(i){if(i<0||i>=history.length||!canEdit())return;hideText();canc
 function historyButtons(){$("#undoButton").disabled=hIndex<=0;$("#redoButton").disabled=hIndex>=history.length-1}
 function list(){$("#mapList").innerHTML=MAPS.map((m,i)=>`<button class="map-item${m.id===current?' active':''}" data-map="${m.id}"><span class="map-index">${String(i+1).padStart(2,'0')}</span><span class="map-info"><b>${m.name}${m.id==='tjg'?'<em>新图</em>':''}</b><small>PC · ${mode==='king'?BattleTables.status(m.id):modeName[mode]+'模式'}</small></span><span class="item-count">${project.drawings[m.id].length||''}</span></button>`).join('')}
 function counts(){$("#objectCount").textContent=`${objects().length} 个标注`;$$('.map-item').forEach(e=>e.querySelector('.item-count').textContent=project.drawings[e.dataset.map].length||'')}
-function switchMap(id){clearFocus();if(id===current)return closePanel();commitText();cancelCallout();finishPick();current=id;project.currentMap=id;$("#currentMapTitle").textContent=MAPS.find(m=>m.id===id).name;$$('.map-item').forEach(e=>e.classList.toggle('active',e.dataset.map===id));fitted=false;fit();resetHistory();counts();renderCalloutList();loadPois(id);save(true);closePanel();$("#loadingState").classList.remove('hidden')}
-function switchMode(next){if(next===mode)return;clearFocus();commitText();cancelGesture();cancelCallout();finishPick();mode=next;project.mode=mode;resetHistory();renderCalloutList();counts();$$('#modeSwitch button').forEach(button=>button.classList.toggle('active',button.dataset.mode===mode));list();$("#loadingState").classList.remove('hidden');loadPois(current);queue();save(true)}
+function switchMap(id){clearFocus();if(id===current)return closePanel();commitText();cancelCallout();finishPick();current=id;project.currentMap=id;$("#currentMapTitle").textContent=MAPS.find(m=>m.id===id).name;$$('.map-item').forEach(e=>e.classList.toggle('active',e.dataset.map===id));fitted=false;fit();resetHistory();counts();renderCalloutList();loadPois(id);if(activeFloor())focusScene();save(true);closePanel();$("#loadingState").classList.remove('hidden')}
+function switchMode(next){if(next===mode)return;const wasIndoor=!!activeFloor();clearFocus();commitText();cancelGesture();cancelCallout();finishPick();mode=next;project.mode=mode;resetHistory();renderCalloutList();counts();$$('#modeSwitch button').forEach(button=>button.classList.toggle('active',button.dataset.mode===mode));list();$("#loadingState").classList.remove('hidden');loadPois(current);if(activeFloor())focusScene();else if(wasIndoor)fit();queue();save(true)}
 function resize(){
   const autoFit=!fitted||Math.abs(view.scale-view.fit)<.0001;
   const previousWidth=parseFloat(mapCanvas.style.width),previousHeight=parseFloat(mapCanvas.style.height);
@@ -117,7 +117,7 @@ function stageIndex(){
 const comparisons=new Set();
 function displayKey(){
   const key=poiKey(current);
-  return mode==='attack'&&comparisons.has(current)&&vehicleTables.has(key+'-ref')?key+'-ref':key;
+  return mode!=='king'&&comparisons.has(key)&&vehicleTables.has(key+'-ref')?key+'-ref':key;
 }
 function currentPois(){const layer=eventLayer();if(layer)return BattleTables.placeSpawns(layer.items,eventRows());let sets=poiCache.get(displayKey())||[];return sets[stageIndex()]||[]}
 function currentBoundaries(){if(eventLayer())return eventLayer().boundaries;let sets=boundaryCache.get(poiKey(current))||[];return sets[stageIndex()]||{map:[],regions:[],objectives:[]}}
@@ -193,7 +193,7 @@ function focusScene(){
   const x=f?f.x+f.w/2:(Math.max(...X)+Math.min(...X))/2,y=f?f.y+f.h/2:(Math.max(...Y)+Math.min(...Y))/2;
   const w=f?f.w:Math.max(620,Math.max(...X)-Math.min(...X)+420);
   const h=f?f.h:Math.max(530,Math.max(...Y)-Math.min(...Y)+420);
-  view.scale=Math.max(view.fit,Math.min(2.4,wrap.clientWidth*.76/w,wrap.clientHeight*.69/h));
+  view.scale=Math.max(view.fit,Math.min(f?.marks?Math.max(2.4,view.fit*12):2.4,wrap.clientWidth*.76/w,wrap.clientHeight*.69/h));
   view.x=wrap.clientWidth/2-x*view.scale;view.y=wrap.clientHeight/2-y*view.scale;
   clearFocus();clamp();queue();closePanel();
 }
@@ -203,18 +203,23 @@ function renderScene(){
   if(fl.dataset.key!==key){
     fl.dataset.key=key;
     fl.replaceChildren(new Option('公共层',''));
-    for(const item of FieldScenes.floors(current))fl.add(new Option((item.file?'室内 · ':'标绘 · ')+item.label,item.id));
-    ev.replaceChildren(new Option('常规视图',''),new Option(info?.before||'事件前 · 标绘','before'),new Option(info?.after||'事件后 · 标绘','after'));
+    for(const item of FieldScenes.floors(current)){
+      if(item.kingOnly&&mode!=='king')continue;
+      fl.add(new Option((item.model?'':item.file?'室内 · ':'标绘 · ')+item.label,item.id));
+    }
+    const pair=current==='yz'?['震前','震后']:current==='dsc'?['卫星坠落前','卫星坠落后']:[];
+    ev.replaceChildren(new Option('常规视图',''),new Option(info?.before||pair[0]||'事件前 · 标绘','before'),new Option(info?.after||pair[1]||'事件后 · 标绘','after'));
   }
   fl.value=floor;ev.value=event;
   fl.title=fl.selectedOptions[0]?.text||'';ev.title=ev.selectedOptions[0]?.text||'';fl.disabled=ev.disabled=!canEdit();
   const count=SceneData.floors[current]?.length;
-  const msg=f?(floorImage().status==='error'?'室内图缺失':floorImage().status==='loading'?'载入室内图…':'社区室内图'):
+  const msg=f?.model?Structures.caption(f):f?(floorImage().status==='error'?'室内图缺失':floorImage().status==='loading'?'载入室内图…':'社区室内图'):
     floor?'手动分层 · 共用底图':event&&info?(mode==='king'?'社区阶段参考':eventLayer()?'社区点位与边界':'腾讯阶段点位'):
-    event?'手动方案 · 共用底图':count?count+' 张室内图':'手动分层标绘';
+    event?'手动方案 · 共用底图':count?count+' 张结构图':'手动分层标绘';
   $('#sceneNote').textContent=msg;
   $('#sceneNote').title=scopeDescription()+' · '+msg;
   $('#floorOpacity').hidden=!f;
+  Structures.render(current,f,canEdit(),mode);
   $('#sceneCommon').hidden=!floor&&!event;
   $('#locateScene').hidden=!f&&!(info&&event);
   const notice=$('#eventNotice');
@@ -227,11 +232,15 @@ function selectScene(next){
   if(!canEdit())return;
   commitText();cancelCallout();finishPick();clearFocus();
   const key=poiKey(current),info=phaseInfo(),old=activeScene();
+  const previous=activeFloor();
   const chosen=FieldScenes.scene(current,mode,next);
-  if(info&&old.event!==chosen.event)project.stages[key]=chosen.event==='before'?info.start:chosen.event==='after'?info.end:0;
+  const layer=SceneData.floors[current]?.find(f=>f.id===chosen.floor);
+  if(layer?.stage&&mode!=='occupy')project.stages[key]=layer.stage;
+  if(info&&old.event!==chosen.event&&(!layer?.stage||chosen.event))project.stages[key]=chosen.event==='before'?info.start:chosen.event==='after'?info.end:0;
   if(chosen.event||chosen.floor)project.scenes[key]=chosen;else delete project.scenes[key];
   resetHistory();counts();renderCalloutList();renderLayers();renderStage();refreshRecommendations();
-  if(activeFloor()||info&&chosen.event)focusScene();
+  if(previous?.pair&&previous.pair===layer?.pair)closePanel();
+  else if(activeFloor()||info&&chosen.event)focusScene();
   else if(old.floor&&!chosen.floor||info&&old.event&&!chosen.event)fit();
   draw();save(true);
 }
@@ -243,14 +252,18 @@ function finishPick(point,reopen=false){
   cb(point||null);
 }
 function attachScenes(){
-  $('#floorSwitch').onchange=e=>{
-    const floor=e.target.value,only=SceneData.floors[current]?.find(f=>f.id===floor)?.only;
-    selectScene({floor,event:only||(floor==='ascent-c-interior'?'':activeScene().event)});
+  const choose=floor=>{
+    const target=SceneData.floors[current]?.find(f=>f.id===floor);
+    selectScene({floor,event:target?.only||(floor==='ascent-c-interior'||activeFloor()?.only&&!phaseInfo()?'':activeScene().event)});
   };
+  $('#floorSwitch').onchange=e=>choose(e.target.value);
+  Structures.attach({get:activeFloor,map:()=>current,mode:()=>mode,focus:focusWorld,choose,draw});
   $('#eventSwitch').onchange=e=>{
-    const event=e.target.value;
-    const f=activeFloor();
-    selectScene({event,floor:f&&(f.only&&f.only!==event||phaseInfo()&&event&&f.id==='ascent-c-interior')?'':activeScene().floor});
+    const event=e.target.value,f=activeFloor();
+    const peer=activeScene().floor&&!f?null:Structures.paired(current,f,event);
+    const matched=peer?peer.id:(!activeScene().floor&&event==='after'&&current==='tjg'&&mode!=='occupy'?'tjg-c3-212':'');
+    const reset=f&&(f.only&&f.only!==event||phaseInfo()&&event&&f.id==='ascent-c-interior');
+    selectScene({event,floor:matched||(reset?'':activeScene().floor)});
   };
   $('#locateScene').onclick=focusScene;
   $('#floorOpacity').oninput=()=>draw();
@@ -292,11 +305,12 @@ function attachBattlePanel(){
   battlePanel=BattlePanel.attach({
     state:()=>({id:current,name:MAPS.find(m=>m.id===current).name,mode,stage:stageIndex(),
       groups:activeGroups(),event:activeScene().event,floor:activeScene().floor,eventGeometry:!!eventLayer(),loading:poiLoading.has(current),
-      comparable:!eventLayer()&&mode==='attack'&&vehicleTables.has(poiKey(current)+'-ref'),reference:!eventLayer()&&displayKey()!==poiKey(current),
+      comparable:!eventLayer()&&mode!=='king'&&vehicleTables.has(poiKey(current)+'-ref'),reference:!eventLayer()&&displayKey()!==poiKey(current),
       pois:currentPois(),objects:objects(),callouts:sceneCallouts(),meters:MAP_METERS[current]}),
     compare(){
-      if(mode!=='attack'||!vehicleTables.has(poiKey(current)+'-ref'))return;
-      if(!comparisons.delete(current))comparisons.add(current);
+      if(mode==='king'||!vehicleTables.has(poiKey(current)+'-ref'))return;
+      const key=poiKey(current);
+      if(!comparisons.delete(key))comparisons.add(key);
       clearFocus();renderStage();renderLayers();refreshRecommendations();draw();
     },
     stage:setStage,focus:focusWorld,units:UNIT_TYPES,unitFor,glyph:unitGlyph,iconNote,canEdit,
@@ -324,7 +338,7 @@ function renderStage(){
   $('.mode-label').textContent=modeName[mode];
   const source=$('.layer-source span');
   renderScene();
-  if(source)source.textContent=eventLayer()?'社区事件参考 · 共用底图':mode==='king'?BattleTables.status(current):displayKey()!==poiKey(current)?'攻防 · 社区对照':'腾讯地图与版本调整';
+  if(source)source.textContent=eventLayer()?'社区事件参考 · 共用底图':mode==='king'?BattleTables.status(current):displayKey()!==poiKey(current)?modeName[mode]+' · 社区对照':'腾讯地图与版本调整';
   battlePanel?.queue();
 }
 function setStage(index){
@@ -338,7 +352,7 @@ function setStage(index){
   }
   if(index>=count)return;
   clearFocus();finishPick();
-  if(activeScene().event&&phaseInfo()){
+  if(activeScene().event&&phaseInfo()||activeFloor()?.stage&&index!==activeFloor().stage){
     commitText();cancelCallout();
     delete project.scenes[key];resetHistory();counts();renderCalloutList();fit();
   }
@@ -380,7 +394,7 @@ function loadPois(id){
         const stages=variant==='attack'&&source.mapArticle.some(Array.isArray)?source.mapArticle:[source.mapArticle];
         const stageSets=stages.map(stage=>extractStage(stage,info));
         const groups=BattleTables.prepare(id,variant,VehicleData.parse(source,info,variant,gameToWorld));
-        const alternate=variant==='attack'&&window.AttackReference?.[id];
+        const alternate=variant==='attack'?window.AttackReference?.[id]:window.OccupyReference?.[id];
         if(alternate&&alternate.length===groups.length){
           const refs=groups.map((g,i)=>({...g,rows:alternate[i]}));
           const layers=stageSets.map((set,i)=>({...set,items:BattleTables.placeSpawns(set.items,refs[i].rows)}));
@@ -481,8 +495,12 @@ function drawCallouts(ctx){let callouts=sceneCallouts();if(!callouts.length&&!pe
 function draw(ctx=dc,w,h,clear=true){
   const r=wrap.getBoundingClientRect(),live=ctx===dc;
   if(clear)ctx.clearRect(0,0,w||r.width,h||r.height);
-  FieldScenes.overlay(ctx,activeFloor(),floorImage(),view,Number($("#floorOpacity").value)/100);
-  drawBoundaries(ctx);drawPois(ctx);drawCallouts(ctx);
+  const floor=activeFloor(),opacity=Number($("#floorOpacity").value)/100;
+  FieldScenes.overlay(ctx,floor,floorImage(),view,opacity);
+  Structures.paint(ctx,floor,view,opacity);
+  drawBoundaries(ctx);drawPois(ctx);
+  if(floor?.marks)Structures.labels(ctx,floor,w2s,opacity,currentPois().filter(p=>project.layers[p.category]).map(w2s));
+  drawCallouts(ctx);
   for(const o of objects()){
     if(live&&pointer?.removed?.has(o))continue;
     drawObject(ctx,live&&pointer?.target===o&&pointer.preview?pointer.preview:o);
@@ -1115,7 +1133,7 @@ async function png(){const scope=scopeDescription(),floor=floorImage();const pau
   if(floor&&floor.status!=='ready')return toast('室内图未载入，请重试');
   if(current!==m.id||scope!==scopeDescription()||JSON.stringify(view)!==pausedView)return toast('视图已切换，请重新导出');let ratio=Math.min(2,devicePixelRatio||1),out=document.createElement('canvas');out.width=Math.round(r.width*ratio);out.height=Math.round(r.height*ratio);let ctx=out.getContext('2d');ctx.scale(ratio,ratio);renderMap(ctx,r.width,r.height);draw(ctx,r.width,r.height,false);ctx.fillStyle='#0a0c09c7';ctx.fillRect(14,14,Math.min(385,r.width-28),43);ctx.fillStyle='#d5f249';ctx.font='700 11px sans-serif';ctx.fillText('DELTAMAP',25,31);ctx.fillStyle='#f1f4ed';ctx.font='600 13px "Microsoft YaHei",sans-serif';ctx.fillText(m.name+" · "+scope,25,49,Math.min(362,r.width-50));out.toBlob(blob=>{if(!blob)return toast('导出失败');download(blob,`DeltaMap-${m.name}-${stamp()}.png`);toast('PNG 已导出')},'image/png')}
 function json(){save(true);download(new Blob([JSON.stringify({...project,exportedAt:Date.now()},null,2)],{type:'application/json'}),`DeltaMap-战术方案-${stamp()}.json`);toast('战术文件已导出')}function download(blob,name){let u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1e3)}function stamp(){let n=new Date(),p=v=>String(v).padStart(2,'0');return`${n.getFullYear()}${p(n.getMonth()+1)}${p(n.getDate())}-${p(n.getHours())}${p(n.getMinutes())}`}
-async function importFile(file){if(!canEdit())return;hideText();cancelCallout();try{let p=JSON.parse(await file.text());if(!canEdit())return;if(p.version!==1||!p.drawings)throw 0;let next=blank();MAPS.forEach(m=>{next.drawings[m.id]=Array.isArray(p.drawings[m.id])?p.drawings[m.id]:[];next.callouts[m.id]=Array.isArray(p.callouts?.[m.id])?p.callouts[m.id]:[]});next.layers={...defaultLayers(),...(p.layers||{})};next.stages=p.stages||{};FieldScenes.hydrate(next,p);next.mode=cleanMode(p.mode);next.currentMap=MAPS.some(m=>m.id===p.currentMap)?p.currentMap:current;project=next;current=next.currentMap;mode=next.mode;finishPick();squadPanel?.reset();list();$$('#modeSwitch button').forEach(button=>button.classList.toggle('active',button.dataset.mode===mode));$("#currentMapTitle").textContent=MAPS.find(m=>m.id===current).name;resetHistory();counts();renderLayers();renderCalloutList();renderStage();loadPois(current);save(true);fitted=false;fit();toast('战术文件已恢复')}catch{toast('无法读取该战术文件')}}
+async function importFile(file){if(!canEdit())return;hideText();cancelCallout();try{let p=JSON.parse(await file.text());if(!canEdit())return;if(p.version!==1||!p.drawings)throw 0;let next=blank();MAPS.forEach(m=>{next.drawings[m.id]=Array.isArray(p.drawings[m.id])?p.drawings[m.id]:[];next.callouts[m.id]=Array.isArray(p.callouts?.[m.id])?p.callouts[m.id]:[]});next.layers={...defaultLayers(),...(p.layers||{})};next.stages=p.stages||{};FieldScenes.hydrate(next,p);next.mode=cleanMode(p.mode);next.currentMap=MAPS.some(m=>m.id===p.currentMap)?p.currentMap:current;project=next;current=next.currentMap;mode=next.mode;finishPick();squadPanel?.reset();list();$$('#modeSwitch button').forEach(button=>button.classList.toggle('active',button.dataset.mode===mode));$("#currentMapTitle").textContent=MAPS.find(m=>m.id===current).name;resetHistory();counts();renderLayers();renderCalloutList();renderStage();loadPois(current);save(true);fitted=false;fit();if(activeFloor())focusScene();toast('战术文件已恢复')}catch{toast('无法读取该战术文件')}}
 function reviewTime(seconds){let value=Math.max(0,Number(seconds)||0);return`${String(Math.floor(value/60)).padStart(2,'0')}:${String(value%60).padStart(2,'0')}`}
 function parseReviewTime(value){let parts=String(value||'').trim().split(':').map(Number);return parts.length===2&&parts.every(Number.isFinite)?Math.max(0,parts[0]*60+Math.min(59,parts[1])):0}
 function reviewEscape(value){let node=document.createElement('span');node.textContent=String(value||'');return node.innerHTML}
@@ -1183,5 +1201,5 @@ function init(){
     localStorage.removeItem('deltamap-battle-review-v1');
     localStorage.removeItem('deltamap-review-visible-v2');
   }catch{ /* Storage can be disabled in a local browser session. */ }
-  $("#colorRow").innerHTML=COLORS.map((c,i)=>`<button class="color-swatch${i?'':' active'}" style="--swatch:${c}" data-color="${c}" aria-label="颜色 ${i+1}"></button>`).join('');list();$$('#modeSwitch button').forEach(button=>button.classList.toggle('active',button.dataset.mode===mode));$("#currentMapTitle").textContent=MAPS.find(m=>m.id===current).name;drawCanvas.dataset.tool=tool;resetHistory();counts();bind();bindLayers();attachScenes();attachBattlePanel();bindUnitPalette();bindGadgetPalette();bindCalloutEditor();window.lucide?.createIcons();renderLayers();renderCalloutList();renderStage();loadPois(current);new ResizeObserver(resize).observe(wrap);resize();updateStyleBar()}init();
+  $("#colorRow").innerHTML=COLORS.map((c,i)=>`<button class="color-swatch${i?'':' active'}" style="--swatch:${c}" data-color="${c}" aria-label="颜色 ${i+1}"></button>`).join('');list();$$('#modeSwitch button').forEach(button=>button.classList.toggle('active',button.dataset.mode===mode));$("#currentMapTitle").textContent=MAPS.find(m=>m.id===current).name;drawCanvas.dataset.tool=tool;resetHistory();counts();bind();bindLayers();attachScenes();attachBattlePanel();bindUnitPalette();bindGadgetPalette();bindCalloutEditor();window.lucide?.createIcons();renderLayers();renderCalloutList();renderStage();loadPois(current);new ResizeObserver(resize).observe(wrap);resize();if(activeFloor())focusScene();updateStyleBar()}init();
 })();

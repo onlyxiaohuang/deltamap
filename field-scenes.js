@@ -14,7 +14,7 @@
   function scene(id,mode,raw){
     const f=floors(id).find(f=>f.id===raw?.floor);
     const event=['before','after'].includes(raw?.event)?raw.event:'';
-    return {floor:f&&(!f.only||f.only===event)?f.id:'',event};
+    return {floor:f&&(!f.kingOnly||mode==='king')&&(!f.only||f.only===event)?f.id:'',event};
   }
   function hydrate(target,source=target){
     const scenes={},squads={};

@@ -21,7 +21,7 @@
     return b;
   }
   const known=row=>Number.isFinite(row.cd)&&row.cd>0;
-  const cdText=row=>known(row)?`${row.cd} 秒`:'冷却待核';
+  const cdText=row=>known(row)?`${row.template?'参考 ':''}${row.cd} 秒`:'冷却待核';
   const placeName=r=>r.location?.replace(/^(?:具体位置未标明|位置待核)$/,'位置待核');
   function attach(api){
     const ledger=$('#vehicleRows'),plan=$('#planRows'),scope=$('#pointFilter');
@@ -60,7 +60,7 @@
       }
       const info=node('div','vehicle-info');
       const head=node('div','vehicle-title');
-      const title=unit?.name||r.name;
+      const title=r.kind==='event'?r.name:unit?.name||r.name;
       head.append(node('strong','',title));
       if(r.count!=null)head.append(node('b','vehicle-qty',`×${r.count}`));
       const where=[placeName(r),r.condition||'触发待核',r.limit?`限 ${r.limit} 次`:''].filter(Boolean);
@@ -69,7 +69,8 @@
       const actions=node('div','vehicle-actions');
       const provenance=node('span','vehicle-source',r.source);
       actions.append(provenance);
-      if(known(r)&&r.kind!=='disable'){
+      if(r.kind==='event')actions.append(node('span','vehicle-missing','系统事件'));
+      else if(known(r)&&r.kind!=='disable'){
         const timer=button(cdText(r),'timer-btn',()=>{
           if(running.has(key))running.delete(key);
           else running.set(key,Date.now()+r.cd*1000);
@@ -89,11 +90,11 @@
         }
         updateLabel();actions.append(btn);
       }
-      if(unit&&api.canEdit()&&r.kind!=='disable'){
+      if(unit&&api.canEdit()&&r.kind!=='disable'&&r.kind!=='event'){
         const add=button('＋','place-btn',()=>api.choose(unit.id),`在地图上放置${title}`);
         add.setAttribute('aria-label',add.title); actions.append(add);
       }
-      const more=[r.method,r.note,r.limit===1?'表中限用一次，计时结束不代表可再次部署':'',r.count==null&&r.kind!=='disable'?'数量待核':''].filter(Boolean).join(' · ');
+      const more=[r.method,r.note,r.limit===1?'表中限用一次，计时结束不代表可再次部署':'',r.count==null&&r.kind!=='disable'&&r.kind!=='event'?'数量待核':''].filter(Boolean).join(' · ');
       if(more){
         const detail=node('details','vehicle-detail');
         const summary=node('summary','',more);
@@ -116,10 +117,12 @@
       if([...scope.options].some(o=>o.value===prior&&prior))scope.value=prior;
       else if(stage&&mode!=='occupy'&&(api.canEdit()||reset))scope.value=[...scope.options].find(o=>Number(o.value.split('|')[0])===stage)?.value||'';
       const [index,objective]=scope.value.split('|');
-      $('#vehicleNote').textContent=s.eventGeometry?(id==='tjg'?'天际港 · 社区阶段参考，刷新条件待核实。':'事件后载具待核实，未沿用事件前的刷新表。'):mode==='king'?`胜者为王 · ${BattleTables.status(id)}。同阶段据点共用表。`:
-        mode==='occupy'?'据点筛选只显示明确关联的记录。':
+      const note=s.eventGeometry?(id==='tjg'?'天际港攻防 · 事件后仅核到基地关联和巡线鱼鹰。':'事件后载具待核实，未沿用事件前的刷新表。'):mode==='king'?`胜者为王 · ${BattleTables.status(id)}。同阶段据点共用表。`:
+        mode==='occupy'?(s.reference?'占领 · 社区配置点。点位数不等于可用数量。':'据点筛选只显示明确关联的记录。'):
         s.reference?'社区 PC 对照 · 独立清单，数值待核。':
         s.comparable?'腾讯地图与公告 · 与社区对照有差异，勿累加。':'多点同属一个阶段，载具不重复计算。';
+      const template=filtered.some(g=>(!index||Number(index)===g.index)&&g.rows.some(r=>r.template));
+      $('#vehicleNote').textContent=note+(template?'参考秒数来自配置，实战冷却待核。':'');
       const list=node('div','ledger-list');
       if(s.loading){ledger.replaceChildren(node('p','panel-notice','正在读取载具表…'));return}
       if(!filtered.length){
@@ -168,7 +171,7 @@
       if(s.stage||occupy){
         for(const [id,count] of tally){
           const name=api.unitFor(id).name;
-          const matches=rows.filter(r=>keyOf(r)===id&&[side,'both'].includes(r.side)&&r.kind!=='disable');
+          const matches=rows.filter(r=>keyOf(r)===id&&[side,'both'].includes(r.side)&&!r.uncertain&&!['disable','event'].includes(r.kind));
           const place=units.find(o=>o.unit===id).points[0];
           const deploy=matches.filter(r=>r.kind==='deploy');
           if(deploy.some(r=>r.phase==='after')){
@@ -200,7 +203,7 @@
         if(r){
           tips.push({title:def?'给防守组设一个提醒':'把增援条件写进图里',evidence:`${g.label} · ${events.map(e=>e.condition+' '+e.name+'（'+e.source+'）').join('、')}。`,action:def?'指定一队观察该刷新方向，另一队留守点内。等队友确认出车再调动预备队。':'指定一人报剩余兵力，触发后先确认车辆出现，再叫接应组转场。不要为等车主动耗票。',point:r.point});
         }else{
-          const v=g.rows.find(r=>r.kind==='deploy'&&r.side===(def?'attack':'defense')&&/坦克|战车|直升机|突击炮|攻击艇|战斗机/.test(r.name));
+          const v=g.rows.find(r=>r.kind==='deploy'&&!r.uncertain&&r.side===(def?'attack':'defense')&&/坦克|战车|直升机|突击炮|攻击艇|战斗机/.test(r.name));
           if(v)tips.push({title:'安排一名观察员',evidence:`${g.label} · 对方清单有${v.name}，${cdText(v)}。`,action:'由观察员确认载具出动后再报点，指挥官可标记高威胁目标。保留一组继续执行据点任务。',point:v.point});
         }
         const multi=g.objectives.length>1;

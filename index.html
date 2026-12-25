@@ -6,13 +6,13 @@
   <title>DeltaMap 战术地图</title><link rel="icon" type="image/png" href="assets/app-icon.png"><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="marker-tools.css"><link rel="stylesheet" href="measure.css"><link rel="stylesheet" href="callouts.css"><link rel="stylesheet" href="gadgets.css">
   <link rel="stylesheet" href="battle-panel.css">
   <link rel="stylesheet" href="squads.css"><link rel="stylesheet" href="armory.css">
-  <link rel="stylesheet" href="patch-watch.css"><link rel="stylesheet" href="workbench.css">
+  <link rel="stylesheet" href="patch-watch.css"><link rel="stylesheet" href="workbench.css"><link rel="stylesheet" href="assets/structures.css">
 </head>
 <body>
 <div class="app-shell">
   <header class="topbar">
     <button class="icon-btn" id="mapPanelButton" aria-label="展开或收起地图列表" title="展开或收起地图列表" aria-controls="mapPanel" aria-expanded="true"><i data-lucide="panel-left"></i></button>
-    <a class="brand" href="#" aria-label="DeltaMap"><span class="brand-mark">Δ</span><span class="brand-copy"><b>DELTAMAP</b><small>战术地图 v1.5.0</small></span></a>
+    <a class="brand" href="#" aria-label="DeltaMap"><span class="brand-mark">Δ</span><span class="brand-copy"><b>DELTAMAP</b><small>战术地图 v1.6.0</small></span></a>
     <div class="topbar-divider"></div><div class="map-heading"><span class="mode-label">全面战场</span><strong id="currentMapTitle">攀升</strong></div>
     <div class="save-state" id="saveState" aria-live="polite"><span class="save-dot"></span><span>已保存</span></div>
     <div class="topbar-actions">
@@ -54,6 +54,17 @@
         <input id="floorOpacity" type="range" aria-label="室内图透明度" title="室内图透明度" min="0" max="100" value="90" hidden>
         <label id="sceneCommon" hidden><input type="checkbox" id="showCommon" checked>公共标注</label>
         <button id="locateScene" hidden>定位</button>
+      </div>
+      <div id="indoorPanel" hidden>
+        <div class="indoor-head">
+          <button type="button" data-indoor-move="-1" title="上一张结构图" aria-label="上一张结构图">‹</button>
+          <strong></strong>
+          <button type="button" data-indoor-move="1" title="下一张结构图" aria-label="下一张结构图">›</button>
+          <label><input id="indoorNames" type="checkbox" checked>路标</label>
+        </div>
+        <div class="indoor-legend"><span>采样面</span><span class="indoor-gold">剖线</span><span class="indoor-blue">重生位</span><small>通行待核</small></div>
+        <div class="indoor-locations" role="group" aria-label="定位结构路标"></div>
+        <div class="indoor-note"></div>
       </div>
       <button id="eventNotice" title="查看版本追踪中的天际港记录" hidden></button>
     </section>
@@ -170,6 +181,7 @@
 <script src="assets/lib/lucide.min.js"></script><script src="assets/data/king-maps.js"></script><script src="assets/data/attack-reference.js"></script>
 <script src="vehicle-data.js"></script><script src="battle-tables.js"></script>
 <script src="tactics.js"></script><script src="battle-panel.js"></script><script src="assets/data/scenes.js"></script>
+<script src="assets/data/structures.js"></script><script src="assets/structures.js"></script>
 <script src="field-scenes.js"></script><script src="squads.js"></script>
 <script src="assets/data/armory-data.js"></script><script src="assets/data/patches.js"></script>
 <script src="armory.js"></script><script src="patch-watch.js"></script>
