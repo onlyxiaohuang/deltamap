@@ -110,6 +110,45 @@
     }
     return {text:result,team,count,mentions};
   }
+  // Render only the current stage's visible orders. A marker or route never assigns a team.
+  function pointOrders({mode,stage,goals=[],cards=[]}){
+    if(mode!=='king'||!(stage>0))return null;
+    const rows=new Map();
+    for(const goal of goals){
+      const name=pointName(goal.name);
+      if(!/^[A-Z]\d*$/.test(name)||rows.has(name))return null;
+      rows.set(name,{teams:new Map(),lines:[]});
+    }
+    if(rows.size<2)return null;
+    for(const card of cards){
+      if(card.status==='done')continue;
+      const row=rows.get(pointName(card.objective));
+      if(!row)continue;
+      const key=teamKey(card.squad||'');
+      if(key&&!row.teams.has(key))row.teams.set(key,card.squad.trim());
+      const link=key&&Squads.handoff(card);
+      const relief=link&&link.owner!==link.id?
+        ['接替 '+link.id+'队',link.note].filter(Boolean).join(' '):
+        card.relief&&'接替安排 '+card.relief;
+      row.lines.push([key?row.teams.get(key):'未分队',card.role,card.task,
+        card.signal&&'转点口令 '+card.signal,relief].filter(Boolean).join(' · '));
+    }
+    const labels=[],sections=[];
+    for(const [name,row] of rows){
+      const teams=[...row.teams.values()];
+      labels.push(name+' '+(teams.length?teams.join('、'):'未列队'));
+      sections.push([name,...(row.lines.length?row.lines:['当前范围无未完成任务'])].join('\n'));
+    }
+    return {summary:'本阶段分工 · '+labels.join(' / '),text:sections.join('\n\n')};
+  }
+  function showPointOrders(s){
+    const box=document.getElementById('prepPoints'),summary=document.getElementById('prepPointsLabel');
+    const body=document.getElementById('prepPointsText'),data=pointOrders(s);
+    box.hidden=!data;
+    if(!data)box.open=false;
+    if(summary.textContent!==(data?.summary||''))summary.textContent=data?.summary||'';
+    if(body.textContent!==(data?.text||''))body.textContent=data?.text||'';
+  }
   function checks({text='',cards=[],goals=[],stage=0,targets=[]},team=roster(text)){
     const assigned=new Map(),areas=new Map(),incoming=new Map(),warnings=[];
     const coords=p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y)?{x:p.x,y:p.y}:null;
@@ -822,6 +861,7 @@
       if(!current.some(Boolean))dst.value='';
       get('prepCopyRow').hidden=!api.editable()||!current.some(Boolean);
       get('prepCopyHint').textContent=available.length?'复制本图所有层，任务状态重置为待命。仅可复制到空方案。':'没有空方案，不会覆盖已有内容。';
+      showPointOrders(s);
       view=s;inspect(s);
       if(rounds.open)showMatch();
     }
@@ -932,5 +972,5 @@
       copies=copyLog();rosterDraft=null;active=null;view=null;manual=null;
     }};
   }
-  window.Prep={hydrate,label,side,inPlan,duplicate,totals,roster,substitution,checks,brief,teamBriefs,scopeKey,copyLog,withdrawalText,roundEntry,readRounds,formatRounds,attach};
+  window.Prep={hydrate,label,side,inPlan,duplicate,totals,roster,substitution,pointOrders,checks,brief,teamBriefs,scopeKey,copyLog,withdrawalText,roundEntry,readRounds,formatRounds,attach};
 })();

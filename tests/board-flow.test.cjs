@@ -54,6 +54,18 @@ test('Board workflow across plans, stages, imports, undo and reload',async()=>{
  arrow();assert.equal(board.objects().length,1);
  get('#prepOpen').click();assert(get('#prepSheet').open);
  assert(get('#prepIssues').children.some(x=>x.textContent.includes('箭头')));
+ const points=get('#prepPoints'),orders=get('#prepPointsText');
+ assert(!points.hidden);assert.match(get('#prepPointsLabel').textContent,/B1 未列队.*B2 未列队/);
+ points.open=true;
+ const card={id:'p1',objective:'B1',squad:'一队',task:'守楼梯',signal:'到位',relief:'@二队 北侧',
+   scope:{mode:'king',plan:'attack',stage:2}};
+ board.project().squads.pc=[card,{...card,id:'p2',task:'隔离方案',scope:{...card.scope,plan:'defense'}},
+   {...card,id:'p3',task:'隔离阶段',scope:{...card.scope,stage:1}},
+   {...card,id:'p4',task:'隔离楼层',scope:{...card.scope,floor:'pc-b2'}}];
+ board.refreshPrep();assert(points.open);assert.match(orders.textContent,/一队 · 守楼梯 · 转点口令 到位 · 接替 二队 北侧/);
+ assert(!orders.textContent.includes('隔离'));
+ board.project().squads.pc=[];board.refreshPrep();
+ assert(!orders.textContent.includes('守楼梯'));
  const routeButton=()=>get('#prepIssues').children.find(x=>x.textContent.includes('箭头')).children[0];
  const staleRoute=routeButton();
  const names=get('#prepNames');names.value='A队 一 二 三\n教练 老王'; names.oninput();
@@ -68,7 +80,9 @@ test('Board workflow across plans, stages, imports, undo and reload',async()=>{
  get('#prepDuplicate').click();assert.equal(board.currentPlan(),'attackAlt');assert.equal(board.objects().length,1);
  arrow();assert.equal(board.objects().length,2);assert.equal(board.undoData().length,2);board.restore(0);assert.equal(board.objects().length,1);
  choose('defense');assert.equal(board.objects().length,0);assert.equal(get('#planSide').value,'defense');
- arrow();board.setStage(1);assert.equal(board.objects().length,0);board.setStage(2);assert.equal(board.objects().length,1);
+ arrow();board.setStage(1);assert.equal(board.objects().length,0);
+ get('#prepOpen').click();assert(points.hidden);assert(!points.open);assert.equal(orders.textContent,'');
+ get('#prepClose').click();board.setStage(2);assert.equal(board.objects().length,1);
  board.selectScene({floor:'pc-b2',event:''});arrow();assert.equal(board.objects().length,2);
  choose('attack');assert.equal(board.objects().length,1);
  choose('defense');board.save(true);

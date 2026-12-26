@@ -44,6 +44,50 @@ test('Parse flexible squads and distinguish substitutes, staff, duplicates and o
   assert(P.roster('A队 '+Array.from({length:21},(_,i)=>'P'+i).join(' ')).issues[0].includes('20'));
   assert.equal(P.roster(' \n:，').issues.length,1);
 });
+test('Stage orders distinguish assigned squads, relief and deliberately empty objectives',()=>{
+  const goals=[{name:'据点 B1'},{name:'据点B2'}];
+  const a={squad:'A队',task:'守楼梯',objective:'b1',signal:'收到蓝灯',relief:'@C队 西门'};
+  const s={mode:'king',stage:2,goals,cards:[a,{...a,squad:'a小队',role:'支援',relief:'主动放点'},
+    {...a,objective:'B2',squad:'B队',status:'done'},{...a,squad:'D队',objective:'机动'}]};
+  const orig=JSON.stringify(s);
+  const first=P.pointOrders(s);
+  assert.equal(first.summary,'本阶段分工 · B1 A队 / B2 未列队');
+  assert.match(first.text,/守楼梯 · 转点口令 收到蓝灯 · 接替 C队 西门/);
+  assert.match(first.text,/支援.*主动放点/);
+  assert.match(first.text,/B2\n当前范围无未完成任务/);
+  assert(!first.text.includes('D队'));assert.equal(JSON.stringify(s),orig);
+  s.cards.push({objective:'B2',task:'查侧门',squad:''});
+  assert.match(P.pointOrders(s).text,/B2\n未分队 · 查侧门/);
+  assert.equal(P.pointOrders(s).summary,first.summary);
+  s.cards.push({objective:'B2',squad:'C队',task:'封门'});
+  assert.equal(P.pointOrders(s).summary,'本阶段分工 · B1 A队 / B2 C队');
+  s.goals.push({name:'据点 B3'});
+  assert.match(P.pointOrders(s).summary,/B3 未列队$/);
+  assert.equal(P.pointOrders({...s,stage:0}),null);
+  assert.equal(P.pointOrders({...s,mode:'attack'}),null);
+  assert.equal(P.pointOrders({...s,mode:'occupy'}),null);
+  assert.equal(P.pointOrders({...s,goals:[goals[0]]}),null);
+  assert.equal(P.pointOrders({...s,goals:[...goals,goals[0]]}),null);
+  assert.equal(P.pointOrders({...s,goals:[{name:''},goals[0]]}),null);
+});
+
+test('Stage orders match the bundled King stages without assuming a two-point limit',()=>{
+  const maps={};
+  vm.runInNewContext(read('assets/data/king-maps.js'),{window:maps});
+  let single=0,double=0,triple=0;
+  for(const [name,stages] of Object.entries(maps.KingMaps)){
+    for(const [i,data] of stages.entries()){
+      const goals=data.objectives,info=P.pointOrders({mode:'king',stage:i+1,goals});
+      if(goals.length===1){single++;assert.equal(info,null);continue}
+      if(goals.length===2)double++;
+      if(goals.length===3)triple++;
+      assert(info,name+' S'+(i+1));
+      for(const p of goals)assert(info.summary.includes(p.name.replace(/^据点\s*/,'')+' 未列队'));
+    }
+  }
+  assert(single&&double&&triple);
+});
+
 test('Scoped roles and friendly arrows inform checks, enemies and completed tasks do not count',()=>{
   const goals=[{x:300,y:100,name:'据点B1',category:'objective'},{x:800,y:500,name:'据点B2',category:'objective'}];
   const arrows=goals.map((p,i)=>({team:i?'friendly':'enemy',type:'arrow',points:[{x:1,y:1},p]}));
