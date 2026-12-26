@@ -232,7 +232,7 @@ function openMatchPlan(id,plan){
 }
 function attachPrep(){
   prepPanel=Prep.attach({
-    maps:MAPS,openPlan:openMatchPlan,editable:canEdit,choose:choosePlaybook,finish:finishBoardEdit,
+    maps:MAPS,openPlan:openMatchPlan,focus:focusWorld,editable:canEdit,choose:choosePlaybook,finish:finishBoardEdit,
     makeId:()=>window.crypto?.randomUUID?.()||'prep-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),
     state(withRoutes=false){
       const scene=activeScene(),stage=stageIndex();

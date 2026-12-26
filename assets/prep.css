@@ -18,6 +18,7 @@
 #prepSheet #prepTotal,#prepNotice{color:var(--accent)}
 #prepSheet ul{list-style:none;padding:0;max-height:155px;overflow:auto;margin:8px 0}
 #prepSheet li{font-size:12px;border-left:2px solid #daa557;padding:6px 9px;color:#f4d59e;background:#2a271a;margin:4px 0;overflow-wrap:anywhere}
+#prepSheet #prepIssues button{color:var(--accent);margin:2px 0 2px 6px;padding:3px 7px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 #prepCopyRow{border-top:1px solid var(--border2);margin-top:18px;padding-top:12px}
 #prepSheet .prep-send{display:flex;gap:8px}
 #prepCopyTo,#prepTeam{flex:1}

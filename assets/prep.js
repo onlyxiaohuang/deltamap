@@ -112,48 +112,64 @@
   }
   function checks({text='',cards=[],goals=[],stage=0,targets=[]},team=roster(text)){
     const assigned=new Map(),areas=new Map(),incoming=new Map(),warnings=[];
-    const add=(title,evidence,action,point)=>warnings.push({title,evidence,action,point:point?{x:point.x,y:point.y}:null});
-    for(const issue of team.issues)add('核对首发名单',issue,'打开「备赛」调整队伍或替补。');
+    const coords=p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y)?{x:p.x,y:p.y}:null;
+    // Only use a named objective when the current view has a unique match.
+    const byArea=new Map();
+    for(const goal of goals){
+      const name=pointName(goal.name);
+      if(name)byArea.set(name,byArea.has(name)?null:coords(goal));
+    }
+    function locate(map,area,point){
+      if(!map.get(area))map.set(area,point);
+    }
+    function add(title,evidence,action,point,places){
+      const pins=[];
+      if(places)for(const [name,p] of places)if(p)pins.push({name,point:p});
+      warnings.push({title,evidence,action,point:point||null,pins});
+    }
+    for(const issue of team.issues)warnings.push({title:'核对首发名单',evidence:issue,
+      action:'打开「备赛」调整队伍或替补。',editRoster:true,point:null,pins:[]});
     for(const card of cards){
       if(card.status==='done'||!card.squad?.trim())continue;
       const key=teamKey(card.squad),area=pointName(card.objective);
+      const point=coords(card.point)||byArea.get(area);
       if(!assigned.has(key)){
-        assigned.set(key,new Set());
+        assigned.set(key,new Map());
         if(team.squads.size&&!team.squads.get(key)?.members.length)
-          add('任务缺少首发队员',card.squad+' 有任务，首发名单中没有对应队员。','核对小队名称，或在「备赛」补齐名单。',card.point);
+          add('任务缺少首发队员',card.squad+' 有任务，首发名单中没有对应队员。','核对小队名称，或在「备赛」补齐名单。',point);
       }
       if(area){
-        assigned.get(key).add(area);
+        locate(assigned.get(key),area,point);
         areas.set(area,true);
       }
       const link=Squads.handoff(card);
       if(link){
         const id=link.id,who=id+'队',where=area?' 在 '+area:'';
         if(link.owner===id){
-          add('核对接替小队',card.squad+where+' 指定自己接替，请核对。','检查接替安排。',card.point);
+          add('核对接替小队',card.squad+where+' 指定自己接替，请核对。','检查接替安排。',point);
         }else{
           if(team.squads.size&&!team.squads.get(id)?.members.length)
-            add('接替队缺少首发队员',card.squad+where+' 交给 '+who+'，首发名单中没有该队。','核对接替代号。',card.point);
+            add('接替队缺少首发队员',card.squad+where+' 交给 '+who+'，首发名单中没有该队。','核对接替代号。',point);
           if(!card.signal?.trim()||!area)
-            add('核对交接条件',card.squad+' 交给 '+who+'，请补齐地点和转点口令。','在原队任务中填写。',card.point);
-          if(!incoming.has(id))incoming.set(id,new Set());
-          if(area)incoming.get(id).add(area);
+            add('核对交接条件',card.squad+' 交给 '+who+'，请补齐地点和转点口令。','在原队任务中填写。',point);
+          if(!incoming.has(id))incoming.set(id,new Map());
+          if(area)locate(incoming.get(id),area,point);
         }
       }else if(/^[@＠]/.test(card.relief?.trim()||'')){
-        add('接替队未识别',card.squad+' 的接替安排未分发，请用 @C队 加空格和说明，只指定一队。','核对队名和格式。',card.point);
+        add('接替队未识别',card.squad+' 的接替安排未分发，请用 @C队 加空格和说明，只指定一队。','核对队名和格式。',point);
       }
       if(card.signal&&!card.relief&&/留守|驻守|接防|守点/.test(card.role+' '+card.task))
-        add('确认离点后谁接替',card.squad+' 有转点信号，未填写接替安排。','在任务卡补接替队，主动放点可写明放弃。',card.point);
+        add('确认离点后谁接替',card.squad+' 有转点信号，未填写接替安排。','在任务卡补接替队，主动放点可写明放弃。',point);
     }
     for(const [id,points] of incoming)if(points.size>1)
-      add('核对多处接替',id+' 队同时负责接替 '+[...points].join('、')+'，请核对先后顺序。','确认触发条件或改派。');
+      add('核对多处接替',id+' 队同时负责接替 '+[...points.keys()].join('、')+'，请核对先后顺序。','确认触发条件或改派。',null,points);
     if(stage){
       for(const [key,locations] of assigned)if(locations.size>1)
-        add('确认同队的任务顺序',key+' 队同时列在 '+[...locations].join('、')+'。','如果需要依次执行，请写清转点口令和时间。');
+        add('确认同队的任务顺序',key+' 队同时列在 '+[...locations.keys()].join('、')+'。','如果需要依次执行，请写清转点口令和时间。',null,locations);
       for(const name of new Set(targets)){
         if(areas.has(pointName(name)))continue;
-        const goal=goals.find(g=>pointName(g.name)===pointName(name));
-        if(goal)add('进点路线待分配',pointName(name)+' 有己方箭头，当前可见任务中没有执行队。','在「小队」指定负责人，或确认该路线仅作佯攻。',goal);
+        const goal=byArea.get(pointName(name));
+        if(byArea.has(pointName(name)))add('进点路线待分配',pointName(name)+' 有己方箭头，当前可见任务中没有执行队。','在「小队」指定负责人，或确认该路线仅作佯攻。',goal);
       }
     }
     return warnings;
@@ -573,10 +589,27 @@
       preview.textContent=item?.text||'';
       showReceipts();
       const warnings=checks({...s,text:input.value},r);
-      const list=get('prepIssues');
+      const list=get('prepIssues'),inspection=active;
       list.replaceChildren();
       for(const item of warnings){
         const p=document.createElement('li');p.textContent=item.evidence;list.append(p);
+        function action(text,run){
+          const btn=document.createElement('button');
+          btn.type='button';btn.textContent=text;btn.title=item.action;
+          btn.setAttribute('aria-label',text+' · '+item.evidence);
+          btn.onclick=()=>{
+            if(!dlg.open)return;
+            if(active!==inspection||historyKey(api.state())!==logKey){
+              refresh();api.toast('任务范围已变，请重新选择');return;
+            }
+            run();
+          };
+          p.append(btn);
+        }
+        if(item.editRoster)action('看名单',()=>input.focus());
+        const locate=point=>()=>{dlg.close();api.focus(point)};
+        if(item.point)action('定位',locate(item.point));
+        for(const pin of item.pins)action('定位 '+pin.name,locate(pin.point));
       }
       get('prepSummary').textContent=warnings.length?'待核对 '+warnings.length+' 项':
         !s.cards.length?'当前范围还没有小队任务':'当前范围未发现分工冲突';

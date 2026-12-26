@@ -259,7 +259,13 @@
         h.append(node('span','plan-index',String(i+1).padStart(2,'0')),node('strong','',tip.title));
         if(tip.stage&&api.canEdit())h.append(button('分析 S'+tip.stage,'link-btn',()=>api.stage(tip.stage)));
         if(tip.point)h.append(button('定位','link-btn',()=>focus(tip.point),'在画布上查看依据'));
-        card.append(h,node('p','plan-evidence',tip.evidence),node('p','plan-action',tip.action));elements.push(card);
+        card.append(h,node('p','plan-evidence',tip.evidence),node('p','plan-action',tip.action));
+        if(tip.pins?.length){
+          const links=node('div','plan-locations');
+          for(const pin of tip.pins)links.append(button('定位 '+pin.name,'link-btn',()=>focus(pin.point),'在画布上查看'+pin.name));
+          card.append(links);
+        }
+        elements.push(card);
       });
       elements.push(node('p','panel-notice','按画布几何关系和载具表生成，距离为平面估算。未读取实战状态、地形遮挡或语音。'));
       plan.replaceChildren(...elements);

@@ -196,3 +196,18 @@ test('HTML and launcher load the same offline scripts in dependency order',()=>{
     assert.equal(html.split('id="'+id+'"').length,2,id);
   }
 });
+test('Issue map links use live card positions or an unambiguous objective in the current view',()=>{
+  const goals=[{name:'据点B1',x:71,y:20},{name:'B2',x:33,y:41}];
+  const card={squad:'A队',objective:'B1',point:{x:0,y:60},relief:'C队',signal:'接防'};
+  const cards=[card,{...card,objective:'据点 B2',point:{x:Infinity,y:0}},{...card,objective:'C1',status:'done'}];
+  const checks=()=>P.checks({stage:1,cards,goals});
+  assert.equal(checks().length,2);
+  for(const warning of checks()){
+    assert.equal(warning.pins.map(p=>[p.name,p.point.x,p.point.y].join('/')).join(','),'B1/0/60,B2/33/41');
+  }
+  goals.push({name:'据点B2',x:42,y:17});
+  for(const warning of checks())assert.equal(warning.pins.map(pin=>pin.name).join(','),'B1');
+  const [route]=P.checks({stage:1,goals,targets:['B2']});
+  assert.match(route.title,/待分配/);assert.equal(route.point,null);
+  assert(P.checks({text:'A队 小王\nB队 小王'})[0].editRoster);
+});
