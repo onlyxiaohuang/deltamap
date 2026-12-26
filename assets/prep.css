@@ -37,8 +37,13 @@
 #prepSheet #prepRoundMessage{color:var(--accent)}
 #prepVeto>summary,#prepRounds>summary{font-weight:600;cursor:pointer;color:var(--accent)}
 #prepSheet #prepNotice:not(:empty){position:sticky;bottom:0;background:#161d10;padding:8px 10px;border:1px solid #465337;border-radius:5px;overflow-wrap:anywhere}
-#prepSwap{margin-top:12px}
-#prepSwap>summary{cursor:pointer;color:var(--accent);font-weight:600}
+#prepRoll,#prepSwap{margin-top:12px}
+#prepRollList>div{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:8px;overflow-wrap:anywhere}
+#prepRollList strong{font-size:12px}
+#prepSheet #prepRollList button{padding:4px 7px;max-width:100%;overflow-wrap:anywhere;font-size:12px}
+#prepSheet #prepRollList button[aria-pressed=true]{background:#27331c;border-color:var(--accent);color:var(--accent)}
+#prepRollList button[aria-pressed=true]::before{content:"✓ "}
+#prepRoll>summary,#prepSwap>summary{cursor:pointer;color:var(--accent);font-weight:600}
 #prepSwap .prep-send{margin-top:8px}
 #prepSwap select{flex:1}
 #prepSheet #prepSwapImpact{white-space:pre-line;max-height:132px;overflow:auto}

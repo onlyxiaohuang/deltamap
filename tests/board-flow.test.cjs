@@ -149,6 +149,28 @@ test('Board workflow across plans, stages, imports, undo and reload',async()=>{
   assert.equal(board.project().lineup.text,'A队 红\nB队 蓝');
   open.click();
   names.value='A队 红\nB队 蓝\n替补 黄';names.oninput();get('#prepSave').click();
+  const roll=get('#prepRoll'),rollList=get('#prepRollList'),rollTitle=get('#prepRollSummary');
+  const checkIn=nick=>rollList.children.flatMap(row=>row.children.slice(1)).find(b=>b.textContent===nick);
+  const clearRoll=get('#prepRollClear');
+  roll.open=true;roll.ontoggle();
+  assert.match(get('#prepTotal').textContent,/缺 18 人/);
+  assert.equal(rollList.children.length,2);assert.equal(checkIn('黄'),undefined);
+  const unchanged=JSON.stringify(board.project());
+  checkIn('红').click();checkIn('蓝').click();
+  assert.match(rollTitle.textContent,/已到 2\/2 · 待核 0/);
+  clearRoll.click();assert.match(rollTitle.textContent,/已到 0\/2/);
+  clearRoll.click();assert.match(rollTitle.textContent,/已到 2\/2/);
+  assert.equal(JSON.stringify(board.project()),unchanged,'manual check-in stays local');
+  get('#prepClose').click();open.click();
+  assert.match(rollTitle.textContent,/已到 2\/2/);
+  names.value='A队 红 红\nB队 蓝\n教练 教练甲\n替补 黄';names.oninput();
+  assert.match(get('#prepTotal').textContent,/缺 18 人/);
+  assert(clearRoll.disabled&&!rollList.children.length);
+  names.value='A队 '+Array.from({length:20},(_,i)=>'p'+i).join(' ');names.oninput();
+  assert.match(get('#prepTotal').textContent,/已满 20 人/);
+  names.value+=' 其他';names.oninput();
+  assert.match(get('#prepTotal').textContent,/超 1 人/);
+  get('#prepDiscard').click();assert.match(rollTitle.textContent,/已到 2\/2/);
   const sw=get('#prepSwap'),down=get('#prepSwapOut'),up=get('#prepSwapIn'),apply=get('#prepSwapApply');
   function pickSwap(){
     assert(!sw.hidden);sw.open=true;sw.ontoggle();down.value='红';up.value='黄';up.onchange();
@@ -158,7 +180,15 @@ test('Board workflow across plans, stages, imports, undo and reload',async()=>{
   assert.equal(names.value,'A队 黄\nB队 蓝\n替补 红');
   assert.equal(board.project().lineup.text,'A队 红\nB队 蓝\n替补 黄');
   get('#prepDiscard').click();assert.equal(names.value,board.project().lineup.text);
+  assert.match(rollTitle.textContent,/已到 2\/2/);
   pickSwap();apply.click();get('#prepSave').click();
+  assert.match(rollTitle.textContent,/已到 1\/2 · 待核 1/);
+  assert(!checkIn('红'));assert(checkIn('黄'));
+  checkIn('黄').click();assert.match(rollTitle.textContent,/已到 2\/2/);
+  w.DeltaReceipts.room=()=> 'TEST2';
+  get('#prepClose').click();open.click();
+  assert.match(rollTitle.textContent,/已到 0\/2/);
+  roll.open=true;roll.ontoggle();checkIn('蓝').click();
   assert.equal(board.project().lineup.text,'A队 黄\nB队 蓝\n替补 红');
   if(w.DeltaMapAPI){
     w.DeltaMapAPI.setReadOnly(true);board.refreshPrep();assert(sw.hidden);
@@ -193,7 +223,7 @@ test('Board workflow across plans, stages, imports, undo and reload',async()=>{
   }
   flip.click();assert.equal(board.currentPlan(),'defense');
   assert.equal(JSON.parse(db.get(roundKey)).length,1);
-  open.click();result.value='loss';record.click();
+  open.click();assert.match(rollTitle.textContent,/已到 1\/2/);result.value='loss';record.click();
   const saved=db.get(roundKey);
   assert.equal(JSON.parse(saved).length,2);
   const copyRounds=get('#prepCopyRounds'),newMatch=get('#prepNewMatch');
