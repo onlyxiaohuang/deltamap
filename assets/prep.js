@@ -258,13 +258,13 @@
     }
     return [text.length,a>>>0,b>>>0].map(n=>n.toString(36)).join('-');
   }
-  function teamBriefs(s,text,r=roster(text)){
+  function collectOrders(s,rosterTeams=[]){
     const teams=new Map();
     function ensure(id,name){
       if(!teams.has(id))teams.set(id,{name,people:'',orders:[],incoming:[]});
       return teams.get(id);
     }
-    for(const [id,item] of r.squads)ensure(id,item.team).people=item.members.join('、');
+    for(const [id,item] of rosterTeams)ensure(id,item.team).people=item.members.join('、');
     for(const c of s.cards){
       const id=teamKey(c.squad||'');
       if(!id||c.status==='done')continue;
@@ -279,6 +279,10 @@
         t.incoming.push({owner:id,stage,place,key:JSON.stringify([id,stage,place])});
       }
     }
+    return teams;
+  }
+  function teamBriefs(s,text,r=roster(text)){
+    const teams=collectOrders(s,r.squads);
     for(const [id,t] of teams){
       const lines=[s.title+' · '+id+'队简报'];
       if(t.people)lines.push(t.name+' · '+t.people);
@@ -355,6 +359,68 @@
       lines.push([stage?'[S'+stage+']':'[原通用任务]','撤下接替 '+owner+'队',place||'（原地点未填，请向指挥核对）'].filter(Boolean).join(' '));
     }
     lines.push('请回读，其他任务按最新简报执行。');
+    return lines.join('\n');
+  }
+  // Match the explicit flip button. Both plans are read from the live project,
+  // using the same view filters and handoff text as the per-team briefs.
+  const flipTarget=plan=>side(plan)==='attack'?'defense':'attack';
+  function onlyIn(left,right){
+    const available=new Map(),out=[];
+    for(const line of right)available.set(line,(available.get(line)||0)+1);
+    for(const line of left){
+      const n=available.get(line);
+      if(n)available.set(line,n-1);
+      else out.push(line);
+    }
+    return out;
+  }
+  function flipPreview(s){
+    if(s.mode!=='king'||!Object.hasOwn(names,s.plan))return null;
+    const target=flipTarget(s.plan),cards=s.project.squads?.[s.id]||[];
+    const visible=plan=>{
+      const scope={...s,plan};
+      return cards.filter(c=>c.status!=='done'&&FieldScenes.visible(c,scope,s.shared));
+    };
+    const incoming=visible(target),count=incoming.length;
+    const unassigned=incoming.filter(c=>!teamKey(c.squad||'')).length;
+    const result={target,count,unassigned,changes:[],reason:''};
+    if(!count){
+      const counts=totals(s.project,s.id,s.mode,target);
+      result.reason=counts[2]?'outOfView':counts.some(Boolean)?'noTasks':'empty';
+      return result;
+    }
+    if(count===unassigned){result.reason='unassigned';return result}
+    const old=collectOrders({stage:s.stage,cards:visible(s.plan)});
+    const next=collectOrders({stage:s.stage,cards:incoming});
+    for(const team of new Set([...old.keys(),...next.keys()])){
+      const left=old.get(team)?.orders||[],right=next.get(team)?.orders||[];
+      const before=onlyIn(left,right),after=onlyIn(right,left);
+      if(before.length||after.length)result.changes.push({team,before,after});
+    }
+    return result;
+  }
+  function flipText(s,mapName){
+    const data=flipPreview(s);
+    if(!data)return '';
+    const {target,count,changes,reason,unassigned}=data;
+    const lines=[mapName+' · '+label(s.plan)+' → '+label(target),s.viewLabel];
+    const issue={
+      empty:'目标方案为空，请先准备另一侧主案。',
+      noTasks:'目标方案有标绘或地名，还没有任务卡。',
+      outOfView:'目标方案有任务卡，此视图没有未完成任务。请核对阶段、楼层、事件和完成状态。',
+      unassigned:'目标任务均未分队，请先指定执行队。'
+    }[reason];
+    if(issue)lines.push(issue);
+    else{
+      lines.push('换边后本视图 '+count+' 张未完成任务卡 · '+changes.length+' 队口令变化');
+      if(!changes.length)lines.push('已分队的文字口令相同。请核对是否适合换边后沿用。');
+      for(const {team,before,after} of changes){
+        lines.push('',team+'队');
+        for(const line of before)lines.push('  仅当前　'+line);
+        for(const line of after)lines.push('  换边后　'+line);
+      }
+    }
+    if(unassigned&&!issue)lines.push('','换边后还有 '+unassigned+' 张未分队任务卡。');
     return lines.join('\n');
   }
   const outcomes={win:'胜',loss:'负',draw:'平',pending:'待定'};
@@ -484,13 +550,24 @@
       }
       rows=next;return true;
     }
+    const preview=get('prepFlipDetails'),diff=get('prepFlipText');
+    function showPreview(){
+      const s=view();
+      const text=preview.open&&!preview.hidden&&s&&get('prepRounds').open&&get('prepSheet').open?
+        flipText(s,api.maps.find(m=>m.id===s.id)?.name||s.id):'';
+      if(diff.textContent!==text){diff.textContent=text;diff.scrollTop=0}
+    }
+    preview.ontoggle=showPreview;
     let displayed;
     function render(message=''){
       const s=view(),valid=s.mode==='king'&&!!side(s.plan);
-      const target=side(s.plan)==='attack'?'defense':'attack';
+      const target=flipTarget(s.plan);
+      preview.hidden=!valid;
+      if(!valid)preview.open=false;
+      showPreview();
       updateTitle();
       const counts=valid?totals(s.project,s.id,'king',target):[];
-      flip.textContent=valid?'换到'+label(target)+(counts.some(Boolean)?' · '+counts[2]+' 张任务卡':' · 空方案'):'换边';
+      flip.textContent=valid?'换到'+label(target)+(counts.some(Boolean)?' · 全方案 '+counts[2]+' 张卡':' · 空方案'):'换边';
       flip.disabled=!valid||!api.editable();
       record.disabled=(!valid&&!draft)||invalid||rows.length>=40;
       outcome.disabled=note.disabled=record.disabled;
@@ -538,8 +615,8 @@
       if(changed()){msg.textContent='请先保存或还原名单。';return}
       if(outcome.value||note.value.trim()){msg.textContent='请先记本局，或清空结果和复盘后换边。';return}
       const s=api.state();
-      if(s.mode!=='king'||s.id!==view().id||s.plan!==view().plan||!side(s.plan))return;
-      api.finishRound(s.id);close();api.choose(side(s.plan)==='attack'?'defense':'attack');
+      if(s.mode!=='king'||context!==key(s)||!side(s.plan))return;
+      api.finishRound(s.id);close();api.choose(flipTarget(s.plan));
     };
     undo.onclick=()=>{
       if(!rows.length||!save(rows.slice(0,-1)))return;
@@ -991,5 +1068,5 @@
       copies=copyLog();rosterDraft=null;active=null;view=null;manual=null;
     }};
   }
-  window.Prep={hydrate,label,side,inPlan,duplicate,totals,roster,substitution,pointOrders,checks,brief,teamBriefs,scopeKey,copyLog,withdrawalText,roundEntry,readRounds,formatRounds,attach};
+  window.Prep={hydrate,label,side,inPlan,duplicate,totals,roster,substitution,pointOrders,checks,brief,teamBriefs,scopeKey,copyLog,withdrawalText,flipPreview,roundEntry,readRounds,formatRounds,attach};
 })();

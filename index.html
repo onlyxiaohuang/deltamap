@@ -248,6 +248,11 @@
       <button type="button" id="prepRecord">记本局</button>
       <button type="button" id="prepFlip"></button>
     </div>
+    <details id="prepFlipDetails" hidden>
+      <summary>预览换边口令</summary>
+      <p>按当前画板范围比较两份方案的未完成任务，只列有变化的文字。预览不会换边或发送口令。</p>
+      <pre id="prepFlipText" tabindex="0" aria-label="当前视图的换边口令变化"></pre>
+    </details>
     <textarea id="prepNote" aria-label="本局复盘" rows="2" maxlength="120" placeholder="选填录像时码、触发条件或下局调整，如 06:32 B2 失守，C 队回 B1"></textarea>
     <pre id="prepRoundList" hidden></pre>
     <div id="prepReview" hidden>

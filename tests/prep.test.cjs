@@ -44,6 +44,78 @@ test('Parse flexible squads and distinguish substitutes, staff, duplicates and o
   assert(P.roster('A队 '+Array.from({length:21},(_,i)=>'P'+i).join(' ')).issues[0].includes('20'));
   assert.equal(P.roster(' \n:，').issues.length,1);
 });
+function flipFixture(){
+  const stage=2,mode='king',id='dc',cards=[];
+  const s={stage,mode,id,plan:'attackAlt',floor:'dc-b1',event:'before',shared:true,
+    project:{squads:{dc:cards},drawings:{dc:[]},callouts:{dc:[]}}};
+  function add(plan,team,overrides={},scope={}){
+    const c={id:String(cards.length),squad:team,task:'守北口',objective:'B1',
+      ...overrides,scope:{mode,stage,plan,...scope}};
+    cards.push(c);return c;
+  }
+  return {s,add};
+}
+
+test('Flip preview compares signals and both ends of a handoff, independent of card ids',()=>{
+  const {s,add}=flipFixture();
+  add('attackAlt','A队',{signal:'桥通',relief:'@C队 接北门'});
+  add('defense','A队',{signal:'北门开',relief:'@D队 接北门'});
+  add('attackAlt','B队',{objective:'B2'});add('defense','B队',{objective:'B2'});
+  const frozen=JSON.stringify(s);
+  const result=P.flipPreview(s);
+  assert.equal(result.target,'defense');assert.equal(result.count,2);
+  assert.deepEqual([...result.changes].map(c=>c.team),['A','C','D']);
+  const [owner,old,next]=result.changes;
+  assert.match(owner.before.join(),/桥通.*C队/);assert.match(owner.after.join(),/北门开.*D队/);
+  assert.match(old.before.join(),/接替 A队.*B1.*桥通/);assert(!old.after.length);
+  assert.match(next.after.join(),/接替 A队.*B1.*北门开/);assert(!next.before.length);
+  assert.equal(JSON.stringify(s),frozen);
+  assert.equal(P.flipPreview({...s,plan:'defenseAlt'}).target,'attack');
+  assert.equal(P.flipPreview({...s,plan:''}),null);
+  assert.equal(P.flipPreview({...s,mode:'occupy'}),null);
+});
+
+test('Flip preview compares only current visible orders and never assumes an empty view cancels a squad',()=>{
+  const {s,add}=flipFixture();
+  add(s.plan,'A队');
+  assert.equal(P.flipPreview(s).reason,'empty');
+  s.project.drawings.dc.push({scope:{mode:'king',plan:'defense'}});
+  assert.equal(P.flipPreview(s).reason,'noTasks');
+  add('defenseAlt','E队');
+  add('defense','B队',{status:'done'});
+  add('defense','B队',{},{stage:3});
+  add('defense','B队',{},{event:'after'});
+  add('defense','B队',{},{floor:'dc-b2'});
+  add('defense','B队',{},{mode:'attack'});
+  s.project.squads.pc=[{squad:'B队',scope:{mode:'king',plan:'defense'}}];
+  const noOrders=P.flipPreview(s);
+  assert.equal(noOrders.reason,'outOfView');assert.equal(noOrders.count,0);
+  assert.equal(noOrders.changes.length,0);
+  add('defense','',{task:'待分配'});
+  assert.equal(P.flipPreview(s).reason,'unassigned');
+  assert.equal(P.flipPreview(s).unassigned,1);
+  add('defense','D队',{},{floor:'dc-b1',event:'before'});
+  s.shared=false;
+  const scoped=P.flipPreview(s);
+  assert.equal(scoped.count,1);assert.equal(scoped.unassigned,0);
+  assert.deepEqual([...scoped.changes].map(c=>c.team),['D']);
+});
+
+test('Flip preview ignores order and ids, keeps multiplicity, and labels mixed stages',()=>{
+  const {s,add}=flipFixture();
+  s.stage=0;
+  add(s.plan,'A队');add(s.plan,'A队',{objective:'B2'});add(s.plan,'A队',{objective:'B2'});
+  add('defense','A队',{objective:'B2'});add('defense','A队');
+  const [diff]=P.flipPreview(s).changes;
+  assert.equal(diff.before.length,1);assert.equal(diff.after.length,0);
+  assert.match(diff.before[0],/\[S2\].*B2/);
+  const c=add('defense','A队',{objective:'B2'});
+  assert.equal(P.flipPreview(s).changes.length,0);
+  c.scope.stage=3;
+  const [moved]=P.flipPreview(s).changes;
+  assert.match(moved.before[0],/\[S2\].*B2/);assert.match(moved.after[0],/\[S3\].*B2/);
+});
+
 test('Stage orders distinguish assigned squads, relief and deliberately empty objectives',()=>{
   const goals=[{name:'据点 B1'},{name:'据点B2'}];
   const a={squad:'A队',task:'守楼梯',objective:'b1',signal:'收到蓝灯',relief:'@C队 西门'};

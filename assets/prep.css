@@ -41,7 +41,9 @@
 #prepSheet #prepReceived{border-left:2px solid var(--accent);padding:3px 8px;color:#d2e9b2}
 #prepVeto,#prepRounds{margin-top:16px;border-top:1px solid var(--border2);padding-top:12px}
 #prepRounds .prep-send{flex-wrap:wrap}
-#prepNote,#prepRoundText{margin-top:8px}
+#prepNote,#prepRoundText,#prepFlipDetails{margin-top:8px}
+#prepFlipDetails>summary{font-weight:600;cursor:pointer;color:var(--accent)}
+#prepFlipText{margin:6px 0;max-height:200px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#0c100b;border-left:2px solid #56673c;padding:8px 10px;font:inherit;line-height:1.7}
 #prepRoundList{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.8;max-height:145px;overflow:auto;background:#0c100b;padding:8px 10px}
 #prepSheet #prepRoundMessage{color:var(--accent)}
 #prepSheet #prepRoundTitle.changed{color:#ffd898}
