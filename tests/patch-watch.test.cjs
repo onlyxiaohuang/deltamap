@@ -73,6 +73,138 @@ test('saved plans match the declared weapon and part, without prefix collisions'
   assert.equal(tracker.affected(notes.find(r=>r.type==='地图'),plans).length,0);
 });
 
+const patchStore='deltamap-patches-v1';
+function sampleReviews(){
+  const entries=tracker.merge([],notes),r=entries.find(row=>row.weapon==='M14'&&row.mode==='mp');
+  assert(r);
+  const plans=['a','b'].map(reviewId=>({reviewId,name:reviewId.toUpperCase(),weapon:'M14',parts:[]}));
+  return {r,plans,state:{entries,done:new Set(),reviews:new Map()}};
+}
+
+test('Patch plans are independent, tolerate old backups and reopen only changed configurations',()=>{
+  const {r,plans,state}=sampleReviews(),k=tracker.key(r);
+  const progress=(s,items=plans)=>tracker.progress(s,r,items);
+  state.done.add(k);
+  const restored=tracker.restore({format:patchStore,entries:[],done:[k]},state);
+  assert(restored.done.has(k));
+  assert(progress(restored,[]).done);
+  assert.equal(progress(restored).pending.length,2);
+  assert(!progress(restored).done);
+  const a=tracker.reviewed(restored,r,plans,[plans[0]],true);
+  assert.deepEqual(Array.from(progress(a).pending,p=>p.name),['B']);
+  assert(!progress(a).done);
+  const b=tracker.reviewed(a,r,plans,[plans[1]],true);
+  assert(progress(b).done);assert(b.done.has(k));
+  const update=[plans[0],{...plans[1],reviewId:'new-b'}];
+  assert.deepEqual(Array.from(progress(b,update).pending,p=>p.name),['B']);
+  assert.equal(progress(b,[...plans,{...plans[0],reviewId:'c'}]).pending.length,1);
+  const undo=tracker.reviewed(b,r,plans,[plans[0]],false);
+  assert.deepEqual(Array.from(progress(undo).pending,p=>p.name),['A']);
+  assert.equal(progress(b).pending.length,0);
+  assert.equal(progress(tracker.reviewed(b,r,plans,plans,false)).pending.length,2);
+  assert(progress(tracker.reviewed(restored,r,plans,plans,true)).done);
+});
+
+test('Patch plans round-trip per-entry progress without leaking loadout data or overriding other rows',()=>{
+  const {r,plans,state}=sampleReviews(),k=tracker.key(r);
+  plans[0].name='秘密配装';plans[0].code='隐私码';
+  const a=tracker.reviewed(state,r,plans,[plans[0]],true);
+  const raw=tracker.bundle(a);
+  assert.doesNotMatch(raw,/秘密配装|隐私码/);
+  const packed=JSON.parse(raw);
+  const blank={entries:[],done:new Set()};
+  const restored=tracker.restore(packed,blank);
+  assert.deepEqual(Array.from(tracker.progress(restored,r,plans).pending,p=>p.name),['B']);
+  const b=tracker.reviewed(state,r,plans,[plans[1]],true);
+  const merged=tracker.restore(packed,b);
+  assert(tracker.progress(merged,r,plans).done);
+  const other={...r,date:'2025-01-01'};
+  assert.equal(tracker.progress(merged,other,plans).pending.length,2);
+  assert.throws(()=>tracker.restore({...packed,reviews:{bad:true}},state));
+  assert.throws(()=>tracker.restore({...packed,reviews:[[999999,['a']]]},state));
+  assert.throws(()=>tracker.restore({...packed,reviews:[[0,[42]]]},state));
+  assert.equal(state.reviews.size,0);
+  assert.equal(restored.reviews.get(k).size,1);
+});
+
+test('Patch plans use real armory saves and distinguish the magazine from the weapon',()=>{
+  const w=sandbox.window.ArmoryData.weapons.find(p=>p.name==='SVCH');
+  const gear='SVCH扩容弹匣',rows=[
+    {id:'1',name:'原厂',gun:w.id,build:{parts:[]}},
+    {id:'2',name:'中场',gun:w.id,build:{parts:[gear]}},
+    {id:'3',name:'开局',gun:w.id,build:{parts:[gear,'SVCH长枪管']}}
+  ];
+  const ctx={window:{ArmoryData:sandbox.window.ArmoryData},localStorage:{
+    getItem:k=>k==='deltamap-armory-v1'?JSON.stringify(rows):null
+  }};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'..','armory.js'),'utf8'),ctx);
+  const plans=ctx.window.Armory.getPlans(true);
+  const {state}=sampleReviews(),entry=state.entries.find(x=>x.weapon==='SVCH'&&x.type==='配件');
+  const next=tracker.reviewed(state,entry,plans,[plans[1]],true);
+  assert.deepEqual(Array.from(tracker.progress(next,entry,plans).pending,p=>p.name),['开局']);
+  assert.deepEqual(Array.from(tracker.progress(next,entry,plans).hits,p=>p.name),['中场','开局']);
+  const other={...entry,weapon:'',part:gear};
+  assert.equal(tracker.progress(next,other,plans).pending.length,2);
+});
+
+test('Patch panel counts only pending builds, keeps legacy ticks and does no work while hidden',()=>{
+  const data=new Map(),handlers={};
+  class Node{
+    constructor(tag){this.tag=tag;this.value='';this.className='';this.children=[];this.attrs={};this.classList={toggle(){}}}
+    setAttribute(k,v){this.attrs[k]=v}
+    querySelector(){return null}
+    replaceChildren(...items){this.children=items}
+    append(...items){this.children.push(...items)}
+    add(item){this.append(item)}
+    click(){this.onclick()}
+  }
+  const {r,plans}=sampleReviews(),k=tracker.key(r);
+  const general={...r,weapon:'',title:'常规提醒',type:'地图'};
+  data.set(patchStore,JSON.stringify({format:patchStore,entries:[r,general],done:[k]}));
+  let renders=0;
+  const app=()=>{
+    const root=new Node('div'),ctx={URL,window:{PatchNotes:[r,general],addEventListener:(name,fn)=>handlers[name]=fn},
+      document:{createElement:t=>new Node(t)},location:{protocol:'file:'},Option:class extends Node{},
+      localStorage:{getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)}};
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname,'..','patch-watch.js'),'utf8'),ctx);
+    ctx.window.PatchWatch.mount(root,{plans(){renders++;return plans}});
+    const flatten=n=>[n,...n.children.flatMap(flatten)];
+    const byClass=c=>flatten(root).filter(n=>n.className.split(' ').includes(c));
+    const filter=flatten(root).find(n=>n.attrs['aria-label']==='筛选状态');
+    const query=flatten(root).find(n=>n.type==='search');
+    const show=value=>{filter.value=value;filter.onchange()};
+    const stat=()=>byClass('pw-stat')[2].children[1].textContent;
+    return {root,show,query,stat,buttons:()=>byClass('pw-plan'),find:byClass};
+  };
+  let p=app();
+  assert.equal(p.stat(),2);assert.equal(p.buttons().length,2);
+  assert.match(p.find('pw-hit')[0].textContent,/0 \/ 2/);
+  const stale=p.buttons()[1];
+  p.buttons()[0].click();stale.click();
+  assert.equal(p.stat(),1);assert.equal(p.buttons()[0].attrs['aria-pressed'],'true');
+  assert.equal(p.buttons()[1].attrs['aria-pressed'],'false');
+  p=app();assert.equal(p.stat(),1);
+  p.show('plans');assert.equal(p.find('pw-card').length,1);
+  plans[0].name='短程演练';plans[1].name='第二套';
+  p.query.value='短程演练';p.query.oninput();assert.equal(p.find('pw-card').length,0);
+  p.query.value='第二套';p.query.oninput();assert.equal(p.find('pw-card').length,1);
+  p.query.value='';p.query.oninput();
+  assert.match(p.find('pw-hit')[0].textContent,/1 \/ 2/);
+  p.buttons()[1].click();assert.equal(p.stat(),0);assert.equal(p.find('pw-card').length,0);
+  p.show('done');assert.equal(p.buttons().length,2);
+  p.root.hidden=true;const count=renders;
+  plans[0]={...plans[0],reviewId:'revised'};
+  handlers['dm-plans']();assert.equal(renders,count);
+  p.root.hidden=false;handlers['dm-plans']();
+  assert.equal(p.buttons().length,0);assert.equal(p.stat(),1);
+  p.show('plans');assert.equal(p.buttons()[1].attrs['aria-pressed'],'true');
+  p.buttons()[0].click();p.show('done');p.buttons()[1].click();
+  assert.equal(p.stat(),1);p.show('');
+  assert.equal(p.find('pw-review').length,1);
+  p.find('pw-review')[0].click();p.show('done');
+  assert.equal(p.find('pw-card').length,1);assert.equal(p.find('pw-checked').length,1);
+});
+
 test('backup retains reviewed rows, rejects invalid dates and untrusted links',()=>{
   const entries=tracker.merge([],notes);
   const done=tracker.key(entries[0]);

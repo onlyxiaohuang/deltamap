@@ -40,6 +40,9 @@
 #dmPatches .pw-pill{font-size:11px;line-height:1.4;padding:3px 7px;border-radius:4px;color:#deedb4;background:#303e25}
 #dmPatches .pw-detail{color:#e1e6df;font-size:13px;white-space:pre-wrap}
 #dmPatches .pw-hit{color:#f6c782;font-size:12px}
+#dmPatches .pw-plans{gap:6px}
+#dmPatches .pw-plan{color:#f6c782;max-width:100%;overflow-wrap:anywhere;text-align:left;white-space:normal;font-size:12px;padding:5px 8px}
+#dmPatches .pw-plan[aria-pressed=true]{color:#cdebbd;background:#22301b;border-color:#455a34}
 #dmPatches .pw-done{background:#121712}
 #dmPatches .pw-done .pw-hit{color:#abcda9}
 #dmPatches .pw-actions{justify-content:flex-end;flex-shrink:0;gap:7px}

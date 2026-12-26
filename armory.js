@@ -31,6 +31,42 @@
     }
     return p;
   }
+  // Single-line game codes are opaque text. Keep old values intact on load
+  // and reject incomplete replacements before writing either draft or save.
+  const maxCodeLength=2048;
+  function codeError(value){
+    if(/[\r\n\u2028\u2029]/.test(value))return '请一次只粘贴一条单行改枪码';
+    if(value.length>maxCodeLength)return '改枪码最多 '+maxCodeLength+' 字符';
+    return '';
+  }
+  function bindCode(field,getBuild,saveDraft,inform){
+    field.oninput=()=>{
+      const current=getBuild(),reason=codeError(field.value);
+      if(reason){field.value=current.code;inform(reason+'，已保留原内容');return}
+      const next=field.value.trim();
+      if(next!==current.code){current.code=next;saveDraft()}
+    };
+    field.onpaste=e=>{
+      const raw=e.clipboardData?.getData('text/plain');
+      if(!raw)return;
+      const text=raw.trim(),previous=field.value;
+      const start=field.selectionStart??previous.length,end=field.selectionEnd??start;
+      const reason=codeError(previous.slice(0,start)+text+previous.slice(end));
+      if(reason||!text){
+        e.preventDefault();inform((reason||'粘贴内容为空')+'，已保留原内容');return;
+      }
+      if(raw!==text){
+        e.preventDefault();
+        field.setRangeText(text,start,end,'end');field.oninput();
+      }
+    };
+    field.ondrop=e=>{
+      const raw=e.dataTransfer?.getData('text/plain');
+      if(raw&&(!raw.trim()||codeError(raw.trim()))){
+        e.preventDefault();inform('请粘贴一条完整的单行改枪码，已保留原内容');
+      }
+    };
+  }
   function cleanBuild(gun,raw) {
     const slots={};
     for (const input of Array.isArray(raw?.parts)?raw.parts:[]) {
@@ -39,7 +75,7 @@
       if(p)slots[p.slot]=p;
     }
     if(slots['枪管']?.integrated)delete slots['枪口'];
-    return {parts:Object.values(slots),note:clean(raw?.note,200),code:clean(raw?.code,220)};
+    return {parts:Object.values(slots),note:clean(raw?.note,200),code:typeof raw?.code==='string'?raw.code.trim():''};
   }
   function packed(build){
     return {parts:build.parts.map(p=>p.custom?p:p.name),note:build.note,code:build.code};
@@ -72,10 +108,19 @@
   let saved=(Array.isArray(stored)?stored:[]).flatMap(raw=>{
     const gun=guns.get(raw?.gun);
     if(!gun||typeof raw.id!=='string'||!clean(raw.name))return [];
-    return [{id:raw.id,name:clean(raw.name,52),gun:gun.id,build:packed(cleanBuild(gun,raw.build))}];
+    const reviewId=typeof raw.reviewId==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(raw.reviewId)?raw.reviewId:raw.id;
+    return [{id:raw.id,reviewId,name:clean(raw.name,52),gun:gun.id,build:packed(cleanBuild(gun,raw.build))}];
   });
-  function getPlans(){
-    return saved.map(p=>({name:p.name,weapon:guns.get(p.gun).name,parts:p.build.parts.map(v=>typeof v==='string'?v:v.name)}));
+  const newId=()=>window.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+  // Rotate the opaque review id only when the actual saved setup changes.
+  // Neither the share code nor a copy of the build belongs in a patch backup.
+  function reviewId(previous,build){
+    const signature=b=>JSON.stringify([b.code||'',b.parts.map(p=>JSON.stringify(p)).sort()]);
+    return signature(previous.build)===signature(build)?previous.reviewId||previous.id:newId();
+  }
+  function getPlans(withReviewId=false){
+    return saved.map(p=>({name:p.name,weapon:guns.get(p.gun).name,parts:p.build.parts.map(v=>typeof v==='string'?v:v.name),
+      ...(withReviewId?{reviewId:p.reviewId}:{})}));
   }
   const cache=read(draftKey,{});
   const drafts=new Map();
@@ -93,7 +138,17 @@
   const active=()=>builds()[target];
   const q=id=>root.querySelector('#ar-'+id);
   const notify=message=>api?.toast?.(message);
+  // Continuous input updates the preview immediately. Serialize all A/B drafts
+  // once per 300 ms of continuous editing, or when the user finishes the edit.
+  let draftTimer=null;
+  function scheduleDraft(){
+    if(draftTimer===null)draftTimer=setTimeout(draft,300);
+  }
+  function flushDraft(){
+    if(draftTimer!==null)draft();
+  }
   function draft(){
+    if(draftTimer!==null){clearTimeout(draftTimer);draftTimer=null}
     const plans=Object.fromEntries(Array.from(drafts,([id,pair])=>[id,pair.map(packed)]));
     if(!write(draftKey,{gun:gun.id,target,distance,plans})&&!warned){
       notify('本机存储不可用，草稿仅保留至关闭页面');warned=true;
@@ -305,6 +360,11 @@
       r.append(desc,use,erase);out.append(r)
     }
   }
+  function codeHint(){
+    const code=active().code,tip=q('code-hint');
+    tip.textContent=codeError(code)||(code.length===220?'当前长度恰好达到旧版 220 字符上限，请对照游戏原码核对末尾。':'');
+    tip.hidden=!tip.textContent;
+  }
   function render(){
     const letter=target?'B':'A';
     q('model').textContent=gun.name;
@@ -312,7 +372,7 @@
     q('wiki').href=data.source+'weapons/'+gun.id+'/';
     q('save').textContent='保存 '+letter;
     q('copy').textContent=target?'复制 B 到 A':'复制 A 到 B';
-    q('code').value=active().code;q('note').value=active().note;
+    q('code').value=active().code;q('note').value=active().note;codeHint();
     pressed(q('a'),target===0);pressed(q('b'),target===1);
     q('a').textContent='A 组 · '+builds()[0].parts.length+' 件';
     q('b').textContent='B 组 · '+builds()[1].parts.length+' 件';
@@ -321,6 +381,10 @@
   function mount(container,bridge){
     api=bridge;
     if(root===container&&q('model')){render();return}
+    if(!root){
+      window.addEventListener('pagehide',flushDraft);
+      document.addEventListener('visibilitychange',()=>{if(document.hidden)flushDraft()});
+    }
     root=container;
     root.innerHTML=`
     <div class="ar-space">
@@ -375,7 +439,8 @@
           </div>
           <div class="ar-box">
             <div class="ar-row ar-head"><b>当前组存档</b><small>仅此浏览器</small></div>
-            <input id="ar-code" maxlength="220" aria-label="改枪码" placeholder="粘贴游戏改枪码备查，不解析">
+            <input id="ar-code" aria-label="单行改枪码，最多 ${maxCodeLength} 字符" aria-describedby="ar-code-hint" autocomplete="off" spellcheck="false" placeholder="粘贴单行改枪码备查，不解析">
+            <small id="ar-code-hint" hidden></small>
             <input id="ar-note" maxlength="200" aria-label="精校备注" placeholder="精校备注，仅作记录">
             <div class="ar-row"><input id="ar-plan-name" maxlength="52" aria-label="方案名称" placeholder="方案名称"><button class="ar-primary" id="ar-save" type="button"></button></div>
             <div class="ar-row ar-head"><b>已存方案</b><small id="ar-saved-count"></small></div><div id="ar-plans"></div>
@@ -409,7 +474,8 @@
     q('weapons').onchange=q('select').onclick=()=>selectGun(guns.get(q('weapons').value),false);
     q('part-search').oninput=e=>{sourceFilter=e.target.value.trim().toLowerCase();renderOptions()};
     for(const [i,key] of ['a','b'].entries())q(key).onclick=()=>{if(target===i)return;target=i;q('plan-name').value='';render();draft()};
-    q('distance').oninput=e=>{distance=Number(e.target.value);renderStats();draft()};
+    q('distance').oninput=e=>{distance=Number(e.target.value);renderStats();scheduleDraft()};
+    for(const key of ['distance','note','code'])q(key).onchange=flushDraft;
     q('remove').onclick=()=>{active().parts=[];render();draft()};
     q('copy').onclick=()=>{
       const other=builds()[1-target];
@@ -417,12 +483,17 @@
       builds()[1-target]=cleanBuild(gun,packed(active()));target=1-target;q('plan-name').value='';
       render();draft();notify('已复制，当前编辑 '+(target?'B':'A')+' 组');
     };
-    for(const key of ['note','code'])q(key).oninput=e=>{active()[key]=e.target.value;draft()};
+    q('note').oninput=e=>{active().note=e.target.value;scheduleDraft()};
+    bindCode(q('code'),active,()=>{codeHint();scheduleDraft()},notify);
     q('save').onclick=()=>{
+      flushDraft();
+      const reason=codeError(active().code);
+      if(reason){notify(reason+'，请检查后再保存');return}
       const name=clean(q('plan-name').value,52)||gun.name+' · '+(target?'B':'A');
       const previous=saved.find(p=>p.gun===gun.id&&p.name===name);
       if(previous&&!confirm('覆盖本机同名方案「'+name+'」？'))return;
-      const next={id:previous?.id||window.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),name,gun:gun.id,build:packed(active())};
+      const id=previous?.id||newId(),build=packed(active());
+      const next={id,reviewId:previous?reviewId(previous,build):id,name,gun:gun.id,build};
       if(changeSaved([next,...saved.filter(p=>p!==previous)]))notify('已保存方案 '+name)
     };
     q('range').onclick=()=>api?.range?.(gun.name);
@@ -433,6 +504,6 @@
     observer.observe(q('chart'));
   }
 
-  window.Armory={mount,getPlans,openWeapon};
-  if(typeof module!=='undefined'&&module.exports)module.exports={calculate,cleanBuild,setPart,customPart,packed,resolve};
+  window.Armory={mount,getPlans,openWeapon,flushDraft};
+  if(typeof module!=='undefined'&&module.exports)module.exports={calculate,cleanBuild,setPart,customPart,packed,resolve,reviewId,bindCode,codeError};
 })();

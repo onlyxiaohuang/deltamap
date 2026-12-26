@@ -148,14 +148,56 @@
     if(rows.size>1000)throw Error('本地最多保留 1,000 条追踪记录，请先备份并清理。');
     return [...rows.values()].sort((a,b)=>b.date.localeCompare(a.date));
   }
+  const validReviewId=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(id);
+  function progress(state,r,plans){
+    const k=key(r),hits=affected(r,plans),checked=state.reviews?.get(k);
+    const pending=hits.filter(p=>!checked?.has(p.reviewId));
+    // A previous row-level tick has no information about which builds existed.
+    return {r,hits,pending,done:hits.length?!pending.length:state.done.has(k)};
+  }
+  function reviewed(state,r,plans,chosen,mark){
+    const k=key(r),done=new Set(state.done),reviews=new Map(state.reviews);
+    const ids=new Set(reviews.get(k)),hits=affected(r,plans);
+    const active=new Set(hits.map(p=>p.reviewId));
+    for(const id of ids)if(!active.has(id))ids.delete(id);
+    for(const p of chosen){
+      if(!active.has(p.reviewId)||!validReviewId(p.reviewId))continue;
+      if(mark)ids.add(p.reviewId);else ids.delete(p.reviewId);
+    }
+    if(ids.size)reviews.set(k,ids);else reviews.delete(k);
+    const complete=hits.length?hits.every(p=>ids.has(p.reviewId)):mark;
+    if(complete)done.add(k);else done.delete(k);
+    return {...state,reviews,done};
+  }
   function restore(payload,prior){
     if(payload?.format!==STORE||!Array.isArray(payload.entries)||!Array.isArray(payload.done)||payload.entries.length>1000||payload.done.length>1000)throw Error('请选择由更新追踪导出的 JSON 文件。');
-    const entries=merge(prior.entries,payload.entries),done=new Set(prior.done);
+    const entries=merge(prior.entries,payload.entries),done=new Set(prior.done),reviews=new Map(prior.reviews);
     const known=new Set(entries.map(key));
     for(const k of payload.done)if(known.has(k))done.add(k);
-    return {entries,done};
+    // Row indexes refer to the original backup order, before merge and sorting.
+    const groups=payload.reviews===undefined?[]:payload.reviews;
+    const invalid=()=>{throw Error('配装核对记录无效，未导入。')};
+    if(!Array.isArray(groups)||groups.length>payload.entries.length)invalid();
+    const seen=new Set();
+    for(const group of groups){
+      if(!Array.isArray(group)||group.length!==2)invalid();
+      const [index,ids]=group;
+      if(!Number.isSafeInteger(index)||index<0||index>=payload.entries.length||seen.has(index)||
+        !Array.isArray(ids)||!ids.every(validReviewId))invalid();
+      seen.add(index);
+      const k=key(cleanEntry(payload.entries[index]));
+      if(ids.length)reviews.set(k,new Set([...(reviews.get(k)||[]),...ids]));
+    }
+    return {entries,done,reviews};
   }
-  const bundle=({entries,done})=>JSON.stringify({format:STORE,entries,done:[...done]});
+  function bundle({entries,done,reviews}){
+    const groups=[];
+    entries.forEach((r,index)=>{
+      const ids=reviews?.get(key(r));
+      if(ids?.size)groups.push([index,[...ids]]);
+    });
+    return JSON.stringify({format:STORE,entries,done:[...done],reviews:groups});
+  }
   function mount(root,api){
     if(root.querySelector('.pw-wrap'))return;
     const node=(tag,cls,text)=>{
@@ -185,7 +227,7 @@
     const box=node('div','pw-wrap');
     root.append(box);
     const embedded=merge([],window.PatchNotes||[]),baseKeys=new Set(embedded.map(key));
-    let state={entries:embedded,done:new Set()},plans=[],feeds=[],source='',editing=false;
+    let state={entries:embedded,done:new Set(),reviews:new Map()},plans=[],feeds=[],source='',editing=false;
     const isServer=/^https?:$/.test(location.protocol)&&!!window.DeltaMapAPI;
     const header=node('div','pw-head'),heading=node('div');
     heading.append(node('h2','','版本追踪'),node('p','pw-hint','国服 PC · 只记录已确认的改动。复核配装后再更新模拟数值。'));
@@ -250,10 +292,12 @@
     const scope=node('p','pw-hint');
     const timeline=node('div','pw-stack');
     box.append(metrics,filters,scope,timeline);
+    let generation=0;
     function render(){
+      const revision=++generation;
       plans=api.plans?.()||[];
-      const selected=state.entries.map(r=>({r,hits:affected(r,plans),done:state.done.has(key(r))}));
-      const related=new Set(selected.filter(it=>!it.done).flatMap(it=>it.hits));
+      const selected=state.entries.map(r=>progress(state,r,plans));
+      const related=new Set(selected.flatMap(it=>it.pending));
       const count=selected.filter(it=>!it.done).length;
       metrics.replaceChildren();
       for(const [filter,t,n] of [['','追踪条目',state.entries.length],['open','待核对',count],['plans','涉及配装 · 待核',related.size]]){
@@ -263,13 +307,13 @@
       }
       info.textContent='本机记录至 '+(state.entries[0]?.date||'—')+' · '+(isServer?'按需读取 Steam，缓存 5 分钟。':'可将中文 RSS 另存为 XML 后导入。');
       const needle=query.value.trim().toUpperCase();
-      const shown=selected.filter(({r,hits,done})=>{
+      const shown=selected.filter(({r,hits,pending,done})=>{
         if(type.value&&r.type!==type.value)return false;
         if(mode.value&&!(r.mode===mode.value||r.mode==='all'||mode.value!=='all'&&r.mode==='mp'))return false;
         if(review.value==='open'&&done||review.value==='done'&&!done||review.value==='plans'&&(!hits.length||done))return false;
-        return !needle||[r.date,r.title,r.detail,r.part,r.weapon,r.action,...hits.map(h=>h.name)].join(' ').toUpperCase().includes(needle);
+        return !needle||[r.date,r.title,r.detail,r.part,r.weapon,r.action,...(review.value==='plans'?pending:hits).map(h=>h.name)].join(' ').toUpperCase().includes(needle);
       });
-      scope.textContent='显示 '+shown.length+' 条 · 按生效日排序。'+(mode.value&&mode.value!=='all'?'已包含通用变更。':'')+' 配件按已保存的名称匹配，核对状态只作用于该变更。';
+      scope.textContent='显示 '+shown.length+' 条 · 按生效日排序。'+(mode.value&&mode.value!=='all'?'已包含通用变更。':'')+' 配件按保存名称匹配。核对按变更和配装分别记录。';
       timeline.replaceChildren();
       if(!shown.length){
         const empty=node('div','pw-empty');
@@ -277,7 +321,7 @@
         timeline.append(empty);
       }
       let date='';
-      for(const {r,hits,done} of shown){
+      for(const {r,hits,pending,done} of shown){
         if(date!==r.date){date=r.date;timeline.append(node('h3','pw-date',date.replaceAll('-','.')))}
         const card=node('article','pw-card'+(done?' pw-done':''));
         const body=node('div','pw-body'),line=node('div','pw-row');
@@ -286,20 +330,40 @@
         if(!baseKeys.has(key(r)))line.append(node('small','pw-hint','本地添加'));
         body.append(line,node('p','pw-detail',r.detail));
         if(r.action)body.append(node('p','pw-hint',r.action));
-        if(hits.length)body.append(node('p','pw-hit',(done?'关联配装 · ':'建议复核 · ')+hits.map(h=>h.name).join('、')));
+        function toggleReview(items,mark){
+          if(revision!==generation)return;
+          const update=reviewed(state,r,plans,items,mark);
+          store(update,mark?'已记录核对状态':'已恢复为待核对');
+        }
+        if(hits.length){
+          const group=node('div','pw-row pw-plans');
+          const pendingSet=new Set(pending);
+          const hint=node('p','pw-hit','配装已核对 '+(hits.length-pending.length)+' / '+hits.length);
+          if(state.done.has(key(r))&&pending.length)hint.textContent+=' · 有配装待单独核对';
+          body.append(hint,group);
+          for(const plan of hits){
+            const checked=!pendingSet.has(plan),name=plan.name+(r.weapon?'':' · '+plan.weapon);
+            const item=btn((checked?'✓ 已核对　':'待核对　')+name,()=>toggleReview([plan],!checked),'pw-plan');
+            item.setAttribute('aria-pressed',String(checked));
+            item.title=plan.weapon+' · '+(checked?'点击撤销核对':'核对这套配装');
+            group.append(item);
+          }
+        }
         card.append(body);
         const ops=node('div','pw-tools pw-actions');
         if(r.weapon)ops.append(btn('查看改枪',()=>api.armory(r.weapon)));
         if(['枪械','配件','载具','弹药'].includes(r.type)&&api.range)ops.append(btn('靶场记录',()=>api.range(r.weapon)));
-        const mark=btn(done?'✓ 已核对':'标记已核对',()=>{
-          const set=new Set(state.done);
-          done?set.delete(key(r)):set.add(key(r));
-          store({entries:state.entries,done:set},done?'已恢复为待核对':'已记录核对状态');
-        },done?'pw-checked':'pw-review');
-        mark.setAttribute('aria-pressed',String(done));mark.title=done?'点击恢复待核对':'核对后点击，配装不会被自动修改';ops.append(mark);
+        if(!hits.length){
+          const mark=btn(done?'✓ 已核对':'标记已核对',()=>toggleReview([],!done),done?'pw-checked':'pw-review');
+          mark.setAttribute('aria-pressed',String(done));
+          mark.title=done?'点击恢复待核对':'核对后点击，配装不会被自动修改';
+          ops.append(mark);
+        }
         if(!baseKeys.has(key(r)))ops.append(btn('删除',()=>{
           if(!confirm('删除这条本地变更记录？'))return;
-          const next=new Set(state.done);next.delete(key(r));store({entries:state.entries.filter(x=>x!==r),done:next},'已删除本地记录')
+          const next=new Set(state.done),reviews=new Map(state.reviews);
+          next.delete(key(r));reviews.delete(key(r));
+          store({entries:state.entries.filter(x=>x!==r),done:next,reviews},'已删除本地记录')
         },'pw-delete'));
         card.append(ops);timeline.append(card);
       }
@@ -364,7 +428,7 @@
         if(rows.some(r=>!cleanEntry(r)))throw Error('请填写正确的生效日期、标题和变更内容。');
         const entries=merge(state.entries,rows),added=entries.length-state.entries.length;
         clearEditor();toggle(false);reset();
-        store({entries,done:state.done},'新增 '+added+' 条，跳过 '+(rows.length-added)+' 条相同记录。');
+        store({...state,entries},'新增 '+added+' 条，跳过 '+(rows.length-added)+' 条相同记录。');
       }catch(err){summary.textContent=err.message}
     }
     function openArticle(item){
@@ -413,8 +477,8 @@
         feedback('未能读取 Steam 更新。可从中文 RSS 链接另存为 XML 再导入，或粘贴公告。已有记录不受影响。',true)
       }finally{check.disabled=false;check.textContent='检查 PC 公告'}
     }
-    window.addEventListener('dm-plans',render);
+    window.addEventListener('dm-plans',()=>{if(!root.hidden)render()});
     render();
   }
-  window.PatchWatch={mount,parseAnnouncement,affected,readRSS,merge,restore,key,safeSource};
+  window.PatchWatch={mount,parseAnnouncement,affected,readRSS,merge,restore,key,safeSource,progress,reviewed,bundle};
 })();
