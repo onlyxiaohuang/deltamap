@@ -8,8 +8,8 @@ using System.Reflection;
 [assembly: AssemblyProduct("DeltaMap 战术地图")]
 [assembly: AssemblyDescription("轻量化三角洲全面战场地图编辑工具")]
 [assembly: AssemblyCompany("JDI")]
-[assembly: AssemblyVersion("1.9.0.0")]
-[assembly: AssemblyFileVersion("1.9.0.0")]
+[assembly: AssemblyVersion("1.10.0.0")]
+[assembly: AssemblyFileVersion("1.10.0.0")]
 
 internal static class Program
 {
@@ -21,23 +21,7 @@ internal static class Program
             Assembly assembly = Assembly.GetExecutingAssembly();
             string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DeltaMap", "app");
             string version = assembly.ManifestModule.ModuleVersionId.ToString("N");
-            string marker = Path.Combine(root, ".version");
-
-            if (!File.Exists(marker) || File.ReadAllText(marker) != version || !RuntimeComplete(root))
-            {
-                if (Directory.Exists(root)) Directory.Delete(root, true);
-                Directory.CreateDirectory(root);
-                string package = Path.Combine(Path.GetTempPath(), "DeltaMap-" + version + ".zip");
-                using (Stream input = assembly.GetManifestResourceStream("DeltaMap.package.zip"))
-                {
-                    if (input == null) throw new InvalidOperationException("EXE 中缺少地图资源包。");
-                    using (FileStream output = File.Create(package)) input.CopyTo(output);
-                }
-                ZipFile.ExtractToDirectory(package, root);
-                File.Delete(package);
-                if (!RuntimeComplete(root)) throw new InvalidOperationException("地图资源解包不完整，请重新启动以从 EXE 修复内置资源。");
-                File.WriteAllText(marker, version);
-            }
+            EnsureRuntime(assembly, root, version);
 
             string index = Path.Combine(root, "index.html");
             string edge86 = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft", "Edge", "Application", "msedge.exe");
@@ -57,6 +41,77 @@ internal static class Program
         catch (Exception error)
         {
             System.Windows.Forms.MessageBox.Show(error.Message, "DeltaMap 启动失败", System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Error);
+        }
+    }
+
+    // Keep the original application URL and local storage. Concurrent launches
+    // must not publish a completion marker while another writer is still active.
+    private static void EnsureRuntime(Assembly assembly, string root, string version)
+    {
+        using (var gate = new System.Threading.Mutex(false, @"Local\DeltaMap.RuntimeSetup"))
+        {
+            try { gate.WaitOne(); }
+            catch (System.Threading.AbandonedMutexException) { }
+            try
+            {
+                string marker = Path.Combine(root, ".version");
+                bool current = File.Exists(marker) && File.ReadAllText(marker) == version;
+                if (current && RuntimeComplete(root)) return;
+
+                Directory.CreateDirectory(root);
+                // On upgrade the old version must not accept a partially refreshed folder.
+                if (!current && File.Exists(marker)) File.Delete(marker);
+                using (Stream input = assembly.GetManifestResourceStream("DeltaMap.package.zip"))
+                {
+                    if (input == null) throw new InvalidOperationException("EXE 中缺少地图资源包。");
+                    ExtractPackage(input, root, current);
+                }
+                if (!RuntimeComplete(root)) throw new InvalidOperationException("内置资源解包不完整，请检查磁盘空间或文件占用后重试。");
+                File.WriteAllText(marker, version);
+            }
+            finally { gate.ReleaseMutex(); }
+        }
+    }
+
+    private static void ExtractPackage(Stream input, string root, bool repair)
+    {
+        string prefix = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var folders = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        byte[] buffer = new byte[65536];
+        using (var zip = new ZipArchive(input, ZipArchiveMode.Read, true))
+        {
+            foreach (ZipArchiveEntry entry in zip.Entries)
+            {
+                if (entry.Name.Length == 0) continue;
+                string target = Path.GetFullPath(Path.Combine(prefix, entry.FullName));
+                if (!target.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("内置资源路径无效。");
+                var file = new FileInfo(target);
+                if (repair && file.Exists && file.Length == entry.Length) continue;
+                string folder = file.DirectoryName;
+                if (folders.Add(folder)) Directory.CreateDirectory(folder);
+                // Write new files directly. Repairs and upgrades replace each existing
+                // file only when the whole entry has been written successfully.
+                string part = file.Exists || repair ? target + ".partial" : target;
+                bool created = false;
+                try
+                {
+                    using (Stream source = entry.Open())
+                    using (FileStream output = new FileStream(part, part == target ? FileMode.CreateNew : FileMode.Create, FileAccess.Write))
+                    {
+                        created = true;
+                        int count;
+                        while ((count = source.Read(buffer, 0, buffer.Length)) > 0) output.Write(buffer, 0, count);
+                        if (output.Length != entry.Length) throw new InvalidDataException("内置资源长度错误。");
+                    }
+                    if (part != target)
+                    {
+                        if (file.Exists) File.Replace(part, target, null);
+                        else File.Move(part, target);
+                    }
+                }
+                catch { if (created && File.Exists(part)) File.Delete(part); throw; }
+            }
         }
     }
 
@@ -235,12 +290,24 @@ internal static class Program
             if (!File.Exists(path) || new FileInfo(path).Length == 0) return false;
         }
 
-        foreach (string folder in new[] { "map_mgjcq", "map_tjg" })
+        // Enumerating each folder returns sizes with the names. Avoid thousands
+        // of separate file probes and catch missing tiles on every map.
+        var requiredTiles = new string[256];
         for (int x = 0; x < 16; x++)
         for (int y = 0; y < 16; y++)
+            requiredTiles[x * 16 + y] = "4_" + x + "_" + y + ".jpg";
+        foreach (string folder in new[] {
+            "map_dc", "map_df", "map_df_zl", "map_dg", "map_dsc", "map_gc", "map_gc_zl",
+            "map_hdz", "map_jq", "map_jq_zl", "map_jzt", "map_ljd_pc", "map_ljd_zl",
+            "map_mgjcq", "map_pc", "map_pc_zl", "map_qhz", "map_qhz_zl", "map_tjg", "map_wmsyh", "map_yz"
+        })
         {
-            string tile = Path.Combine(root, "assets", "maps", folder, "4_" + x + "_" + y + ".jpg");
-            if (!File.Exists(tile) || new FileInfo(tile).Length == 0) return false;
+            var dir = new DirectoryInfo(Path.Combine(root, "assets", "maps", folder));
+            if (!dir.Exists) return false;
+            var seen = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (FileInfo tile in dir.EnumerateFiles("4_*.jpg"))
+                if (tile.Length > 0) seen.Add(tile.Name);
+            if (!seen.IsSupersetOf(requiredTiles)) return false;
         }
         return true;
     }
