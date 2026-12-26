@@ -8,8 +8,8 @@ using System.Reflection;
 [assembly: AssemblyProduct("DeltaMap 战术地图")]
 [assembly: AssemblyDescription("轻量化三角洲全面战场地图编辑工具")]
 [assembly: AssemblyCompany("JDI")]
-[assembly: AssemblyVersion("1.7.0.0")]
-[assembly: AssemblyFileVersion("1.7.0.0")]
+[assembly: AssemblyVersion("1.8.0.0")]
+[assembly: AssemblyFileVersion("1.8.0.0")]
 
 internal static class Program
 {
@@ -88,6 +88,8 @@ internal static class Program
             "assets/data/structures.js",
             "assets/data/atlas-extension.js",
             "assets/structures.js",
+            "assets/prep.js",
+            "assets/prep.css",
             "assets/structures.css",
             "assets/data/armory-data.js",
             "assets/data/patches.js",

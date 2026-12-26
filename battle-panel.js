@@ -27,19 +27,37 @@
     const ledger=$('#vehicleRows'),plan=$('#planRows'),scope=$('#pointFilter');
     const side=$('#vehicleSide'),role=$('#planSide'),enemy=$('#enemyColor');
     const running=new Map();
+    const panel=$('#mapPanel');
+    let timerWake=null;
     const compare=$('#referenceSwitch');
     compare.onclick=()=>api.compare();
     let lastKey='',lastData=null,lastPlan='',queued=0;
     const state=()=>api.state();
     function focus(p){if(p)api.focus(p)}
+    function stopTimerUpdates(){
+      if(timerWake!==null)clearTimeout(timerWake);
+      timerWake=null;
+    }
+    // Keep absolute deadlines while hidden. Only visible countdowns need a wake-up.
     function refreshTimers(){
-      for(const [key,end] of running)if(end<=Date.now())running.delete(key);
+      stopTimerUpdates();
+      if(document.hidden||panel.inert||$('.side-tabs .active')?.dataset.panelTab!=='vehicles')return;
+      const now=Date.now();
+      for(const [key,end] of running)if(end<=now)running.delete(key);
+      let delay=Infinity;
       for(const b of ledger.querySelectorAll('[data-timer]')){
         const end=running.get(b.dataset.timer);
-        b.classList.toggle('running',!!end);
-        b.textContent=end?`余 ${Math.ceil((end-Date.now())/1000)} 秒`:b.dataset.caption;
-        b.title=end?'点击停止本地计时':'点击开始本地冷却计时';
+        if(!!end!==b.classList.contains('running')){
+          b.classList.toggle('running',!!end);
+          b.title=end?'点击停止本地计时':'点击开始本地冷却计时';
+        }
+        const seconds=end?Math.ceil((end-now)/1000):0;
+        const caption=end?'余 '+seconds+' 秒':b.dataset.caption;
+        if(b.textContent!==caption)b.textContent=caption;
+        if(end)delay=Math.min(delay,end-now-(seconds-1)*1000);
       }
+      // Group staggered countdowns within the previous 500 ms refresh tolerance.
+      if(Number.isFinite(delay))timerWake=setTimeout(refreshTimers,Math.max(500,delay));
     }
     function rowView(r,key,mode){
       const unit=api.unitFor(r.icon);
@@ -72,10 +90,11 @@
       if(r.kind==='event')actions.append(node('span','vehicle-missing','系统事件'));
       else if(known(r)&&r.kind!=='disable'){
         const timer=button(cdText(r),'timer-btn',()=>{
-          if(running.has(key))running.delete(key);
+          if(running.get(key)>Date.now())running.delete(key);
           else running.set(key,Date.now()+r.cd*1000);
           refreshTimers();
         });
+        timer.title='点击开始本地冷却计时';
         timer.dataset.timer=key;timer.dataset.caption=cdText(r);actions.append(timer);
       }else if(r.kind!=='disable')actions.append(node('span','vehicle-missing','冷却待核'));
       const points=(r.points||[]).filter(p=>p&&(!side.value||!p.side||p.side===side.value||p.side==='both'||p.side==='objective'||p.side==='unknown'));
@@ -103,6 +122,7 @@
       card.append(thumb,info,actions);return card;
     }
     function renderLedger(s,reset,choice){
+      stopTimerUpdates();
       const {mode,id,stage,groups}=s;
       compare.hidden=!s.comparable;
       compare.setAttribute('aria-pressed',String(s.reference));
@@ -214,14 +234,15 @@
     function renderPlan(s){
       const team=role.value;
       const objects=s.objects.map(o=>({...o,unit:api.unitFor(o.unit)?.id||o.unit,team:enemy.value&&String(o.color).toLowerCase()===enemy.value?'enemy':'friendly'}));
-      const {summary,tips,nearestObjective}=Tactics.analyze({mode:s.mode,side:team,stage:s.stage,pois:s.pois,objects,callouts:s.callouts,meters:s.meters,vehicles:api.units});
+      const {summary,tips,nearestObjective,targets}=Tactics.analyze({mode:s.mode,side:team,stage:s.stage,pois:s.pois,objects,callouts:s.callouts,meters:s.meters,vehicles:api.units});
       const context=roleTip(s,team,objects,nearestObjective);
       const firstCount=tips[1]?.kind==='coverage'?2:1;
-      const all=[...tips.slice(0,firstCount),...context,...tips.slice(firstCount)];
-      const stamp=JSON.stringify([s.id,s.mode,s.stage,s.reference,s.event,s.floor,api.canEdit(),team,summary,all]);
+      const checks=Prep.checks({...s,goals:s.pois.filter(p=>p.category==='objective'),targets});
+      const all=[...checks.slice(0,4),...tips.slice(0,firstCount),...context,...tips.slice(firstCount)];
+      const stamp=JSON.stringify([s.id,s.mode,s.stage,s.reference,s.event,s.floor,s.plan,api.canEdit(),team,summary,all]);
       if(stamp===lastPlan)return;
       lastPlan=stamp;
-      const first=node('div','plan-summary',summary);
+      const first=node('div','plan-summary',s.plan?Prep.label(s.plan)+' · '+summary:summary);
       const elements=[first];
       if(s.reference)elements.push(node('p','king-note','当前采用社区 PC 对照表。可在载具页切回腾讯地图表。'));
       if(s.mode==='king')elements.push(node('p','king-note',`${s.name} · ${BattleTables.status(s.id)}。${s.groups.length?'以本局轮换和部署界面为准。':'请切换到有资料的地图。'}`));
@@ -238,8 +259,9 @@
     }
     function render(force=false,choice){
       const tab=$('.side-tabs .active')?.dataset.panelTab;
+      if(tab!=='vehicles')stopTimerUpdates();
       if(!['vehicles','plan'].includes(tab))return;
-      const s=state(),key=[s.id,s.mode,s.stage,s.reference,s.event,s.floor,tab,s.loading,api.canEdit()].join('/');
+      const s=state(),key=[s.id,s.mode,s.stage,s.reference,s.event,s.floor,s.plan,tab,s.loading,api.canEdit()].join('/');
       const reset=lastKey!==key;
       for(const select of [role,side]){
         for(const opt of select.options)if(opt.value)opt.text=teamLabel(opt.value,s.mode);
@@ -264,7 +286,8 @@
     };
     for(const el of [side,role,enemy])el.onchange=()=>{ledger.scrollTop=0;plan.scrollTop=0;render(true)};
     $('#reviewPlan').onclick=()=>{api.commit();lastPlan='';render(true);plan.scrollTop=0};
-    setInterval(()=>{if(running.size||ledger.querySelector('.running'))refreshTimers()},500);
+    document.addEventListener('visibilitychange',refreshTimers);
+    new MutationObserver(refreshTimers).observe(panel,{attributes:true,attributeFilter:['inert']});
     return {queue,render};
   }
   window.BattlePanel={attach};

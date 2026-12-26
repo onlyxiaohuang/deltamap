@@ -1,0 +1,82 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const root=path.join(__dirname,'..'),read=file=>fs.readFileSync(path.join(root,file),'utf8');
+const win={};win.window=win;
+const lib=['field-scenes.js','squads.js','assets/prep.js','tactics.js'];
+for(const file of lib)vm.runInNewContext(read(file),win,{filename:file});
+const {Prep:P,Squads:S,FieldScenes:F,Tactics:T}=win;
+const base=()=>({drawings:{dc:[{points:[{x:1,y:2}]}]},callouts:{dc:[{name:'北口'}]},squads:{dc:[{id:'old',scope:{mode:'king',stage:2,floor:'dc-b1'},squad:'A队',status:'done'}]}});
+test('Old files stay on the common board and import only valid per-map selections',()=>{
+  const p=base();P.hydrate(p);
+  assert.equal(Object.keys(p.playbooks).length,0);
+  P.hydrate(p,{playbooks:{'dc:king':'attack','dc:attack':'unknown','xyz:king':'defense','dc:occupy:bad':'attack'},lineup:{text:'A队 小王'}});
+  assert.equal(JSON.stringify(p.playbooks),'{"dc:king":"attack"}');
+  assert.equal(p.lineup.text,'A队 小王');
+  assert(F.visible(p.drawings.dc[0],{mode:'king'}));
+  assert(!F.visible(p.drawings.dc[0],{mode:'king',plan:'attack'}));
+  assert(!F.visible({scope:{plan:'attack',mode:'king',stage:2}},{mode:'king',plan:'attack',stage:1}));
+  assert.notEqual(S.scopeOf({plan:'attack'}),S.scopeOf({plan:'attackAlt'}));
+});
+test('Copy one plan across floors with fresh IDs, protect filled slots and reset orders',()=>{
+  const p=base();P.hydrate(p);
+  const other={scope:{mode:'attack',stage:1}};
+  p.drawings.dc.push(other);
+  let n=0;const uid=()=>String(++n);
+  assert.equal(P.duplicate(p,'dc','king','','attack',uid),3);
+  assert.equal(P.duplicate(p,'dc','king','','attack',uid),0);
+  assert.equal(P.duplicate(p,'dc','king','attack','defenseAlt',uid),3);
+  const o=p.drawings.dc.at(-1);
+  assert.equal(o.id,'4');
+  o.points[0].x=20;
+  assert.equal(p.drawings.dc[0].points[0].x,1);
+  assert(!F.visible(o,{mode:'king',plan:'attack'},true));
+  assert(!F.visible(o,{mode:'attack',plan:'defenseAlt'}));
+  const card=p.squads.dc.at(-1);
+  assert.equal(card.status,'todo');assert.equal(p.squads.dc[0].status,'done');
+  assert(F.visible(card,{mode:'king',plan:'defenseAlt',stage:2,floor:'dc-b1'}));
+  assert.equal(P.duplicate(p,'dc','king','defense','',uid),0);
+});
+test('Parse flexible squads and distinguish substitutes, staff, duplicates and overflows',()=>{
+  const r=P.roster('A队 小李，Tom、山竹\nB队：tom  小陈\n教练 小王\n替补 老周、小李\n坏行');
+  assert.equal(r.players.size,4);assert.equal(r.bench.length,2);assert.equal(r.staff.length,1);
+  assert.equal(r.issues.length,3);
+  assert(P.roster('A队 '+Array.from({length:21},(_,i)=>'P'+i).join(' ')).issues[0].includes('20'));
+  assert.equal(P.roster(' \n:，').issues.length,1);
+});
+test('Scoped roles and friendly arrows inform checks, enemies and completed tasks do not count',()=>{
+  const goals=[{x:300,y:100,name:'据点B1',category:'objective'},{x:800,y:500,name:'据点B2',category:'objective'}];
+  const arrows=goals.map((p,i)=>({team:i?'friendly':'enemy',type:'arrow',points:[{x:1,y:1},p]}));
+  const analyze=items=>T.analyze({mode:'king',stage:2,meters:[1100,1150],pois:items,objects:arrows}).targets;
+  const targets=analyze(goals);
+  assert.equal(targets.join(','),'据点B2');
+  assert.equal(analyze([goals[1]]).join(','),'据点B2');
+  assert.equal(analyze([goals[0]]).length,0);
+  const c={objective:'B2',squad:'A小队',signal:'B1 已接防',role:'留守',status:'todo'};
+  const options={targets,stage:2,goals,cards:[{...c,status:'done'}],text:'A队 小周'};
+  assert(P.checks(options)[0].title.includes('待分配'));
+  options.cards.push(c);assert(P.checks(options)[0].title.includes('接替'));
+  c.relief='C队补';assert.equal(P.checks(options).length,0);
+  options.cards.push({...c,objective:'B1',squad:'A队'});assert(P.checks(options)[0].title.includes('顺序'));
+  assert.equal(P.checks({...options,stage:0}).length,0);
+  assert.equal(P.checks({...options,text:'B队 小周'}).filter(x=>x.title.includes('首发')).length,1);
+  assert(P.brief({title:'断层',cards:[{...c,task:'推进'},{...c,task:'已做',status:'done'}]},'A队 小周').includes('推进'));
+});
+test('Squad briefs keep signals and relief, excluding other members and closed orders',()=>{
+  const cards=[{squad:'A小队',task:'守 B1',signal:'到位',relief:'C队'},{squad:'B队',task:'去 B2'},{squad:'A队',task:'结束',status:'done'}];
+  const names='A队 阿青\nB队 老张\n教练 小林\n替补 小许';
+  const brief=P.brief({title:'攀升',cards},names,'A');
+  for(const term of ['阿青','守 B1','到位','C队'])assert(brief.includes(term));
+  for(const term of ['老张','小林','小许','去 B2','结束'])assert(!brief.includes(term));
+  assert(P.brief({title:'攀升',cards},names).includes('小许'));
+});
+test('HTML and launcher load the same offline scripts in dependency order',()=>{
+  const html=read('index.html'),launcher=read(fs.existsSync(path.join(root,'launcher/Program.Pro.cs'))?'launcher/Program.Pro.cs':'launcher/Program.cs');
+  for(const f of ['assets/prep.css','assets/prep.js']){
+    assert(html.includes('"'+f+'"'));assert(launcher.includes('"'+f+'"'));
+  }
+  assert(html.indexOf('"assets/prep.js"')<html.indexOf('"app.js"'));
+  for(const [,id] of read('assets/prep.js').matchAll(/get\('(prep\w+|playbook)'\)/g)){
+    assert.equal(html.split('id="'+id+'"').length,2,id);
+  }
+});

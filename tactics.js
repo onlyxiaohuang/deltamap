@@ -135,6 +135,12 @@
         g&&distance(focus,g)>length/2?`若目标是${name(g)}，补画剩余路段，或注明这里是中转点。`:
         defend?'在箭头末端写明接防小队和交接信号。':'在箭头末端写明谁先到位、谁在后方接应。',focus);
     }
+    const targets=new Set();
+    if(!combined&&!occupy&&goals.length===1){
+      for(const route of paths){
+        if(route.type==='arrow'&&distance(endpoint(route),goal)<=45)targets.add(name(goal));
+      }
+    }
     if(focus&&goals.length>1&&!combined){
       const a=nearestGoal(focus),b=nearest(goals.filter(g=>name(g)!==name(a)),g=>distance(g,a));
       const arrows=paths.filter(o=>o.type==='arrow');
@@ -147,6 +153,7 @@
           const other=nearest(goals.filter(p=>name(p)!==name(g)),p=>distance(p,g));
           if(other&&distance(end,g)*2<=distance(g,other))assigned.set(name(g),(assigned.get(name(g))||0)+1);
         }
+        for(const key of assigned.keys())targets.add(key);
         const missing=goals.filter(p=>!assigned.has(name(p)));
         const counts=goals.map(p=>name(p)+' '+(assigned.get(name(p))||0)+' 条').join('、');
         const target=missing[0],task=defend?'回防':'接应';
@@ -195,7 +202,7 @@
         defend?'从预备位置画到接防点，再标出触发回防的信号。':'用箭头标明从集合点到目标的方向，并标出途中会合点。',p);
     }
     if(!tips.length)suggest('标明双方分工','画布上只有未归队的标注。','先指定己方和敌方的标记，再补上行动箭头。',goal);
-    return {summary,tips:tips.slice(0,5),nearestObjective:route?.type==='arrow'&&goals.length?name(nearestGoal(focus)):null};
+    return {summary,targets:[...targets],tips:tips.slice(0,5),nearestObjective:route?.type==='arrow'&&goals.length?name(nearestGoal(focus)):null};
   }
   window.Tactics=Object.freeze({analyze});
 })();

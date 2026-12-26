@@ -51,7 +51,7 @@
     return {squad:'',color:colors[cards.length%colors.length]};
   }
   function scopeOf(s) {
-    return JSON.stringify([s.sessionId,s.id,s.mode,s.stage,s.floor,s.event]);
+    return JSON.stringify([s.sessionId,s.id,s.mode,s.stage,s.floor,s.event,s.plan]);
   }
   function createId(){
     if(window.crypto?.randomUUID)return window.crypto.randomUUID();

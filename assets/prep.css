@@ -1,0 +1,26 @@
+/* Reuse the existing sidebar header. No extra height or overlay while drawing. */
+.map-panel .panel-header{gap:6px}
+.map-panel .panel-header h1{margin-right:auto;font-size:14px;white-space:nowrap}
+.prep-picker,#prepOpen,#prepSheet :is(button,select,textarea){font:inherit;color:var(--text);background:var(--panel3);border:1px solid var(--border2);border-radius:4px;padding:6px 9px;min-width:0}
+.map-panel .panel-header .prep-picker,#prepOpen{font-size:12px;padding:4px 6px;height:28px}
+#prepOpen{color:var(--accent);border-color:#56673c;background:#252e1a}
+#prepSheet{width:min(674px,94vw);max-height:88vh;overflow:auto;overscroll-behavior:contain;box-sizing:border-box;margin:auto;background:#131710;color:var(--text);border:1px solid #47503d;border-radius:10px;padding:20px;font:13px/1.5 "Microsoft YaHei",sans-serif;box-shadow:0 15px 75px #0009}
+#prepSheet::backdrop{background:#060906be}
+#prepSheet header,#prepCopyRow>div{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#prepSheet h2{font-size:19px;font-weight:650;margin:0}
+#prepSheet p{color:#aeb8a6;font-size:12px;line-height:1.6;margin:6px 0 10px;overflow-wrap:anywhere}
+#prepSheet .prep-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;border-top:1px solid var(--border2);margin-top:5px;padding-top:16px}
+#prepSheet :is(label,strong){font-weight:650;color:#e7edde}
+#prepSheet textarea{width:100%;box-sizing:border-box;resize:vertical;line-height:1.7;background:#0d110c}
+#prepSheet :is(button,select):not(:disabled):hover,#prepOpen:hover{border-color:var(--accent);cursor:pointer}
+#prepSheet button:disabled,#prepSheet select:disabled{opacity:.48;cursor:default}
+#prepSheet .prep-primary{color:#171d0c;font-weight:650;background:var(--accent)}
+#prepSheet #prepTotal,#prepNotice{color:var(--accent)}
+#prepSheet ul{list-style:none;padding:0;max-height:155px;overflow:auto;margin:8px 0}
+#prepSheet li{font-size:12px;border-left:2px solid #daa557;padding:6px 9px;color:#f4d59e;background:#2a271a;margin:4px 0;overflow-wrap:anywhere}
+#prepCopyRow{border-top:1px solid var(--border2);margin-top:18px;padding-top:12px}
+#prepSheet .prep-send{display:flex;gap:8px}
+#prepCopyTo,#prepTeam{flex:1}
+@media(max-height:550px){.map-panel .panel-header{display:flex;height:33px;padding-block:2px}}
+#prepNotice:not(:empty){margin-top:12px}
+@media(max-width:610px){#prepSheet .prep-grid{grid-template-columns:minmax(0,1fr);gap:15px}#prepSheet{padding:14px}.map-panel .panel-header h1{font-size:12px}}

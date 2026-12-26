@@ -1,0 +1,143 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
+const source=fs.readFileSync(path.join(__dirname,'..','battle-panel.js'),'utf8');
+
+function fixture(){
+  const nodes=new Map(),scheduled=new Map(),events={};
+  let now=0,nextId=0,onInert;
+  function element(){
+    const classes=new Set();
+    return {
+      dataset:{},options:[],children:[],value:'',scrollTop:0,
+      classList:{
+        contains:key=>classes.has(key),
+        toggle:(key,active)=>active?classes.add(key):classes.delete(key)
+      },
+      setAttribute(){},
+      append(...items){this.children.push(...items)},
+      replaceChildren(...items){this.children=this.options=items;this.value=items[0]?.value||''},
+      add(item){this.options.push(item)},
+      querySelectorAll(selector){
+        assert.equal(selector,'[data-timer]');
+        return this.children.flatMap(c=>c.dataset.timer?[c]:c.querySelectorAll(selector));
+      }
+    };
+  }
+  function get(key){
+    if(!nodes.has(key))nodes.set(key,element());
+    return nodes.get(key);
+  }
+  const document={
+    hidden:false,createElement:element,querySelector:get,
+    addEventListener:(event,callback)=>{events[event]=callback}
+  };
+  const context={
+    window:{},document,Date:{now:()=>now},
+    Option:function(text,value){this.text=text;this.value=value},
+    MutationObserver:class{
+      constructor(callback){onInert=callback}
+      observe(target,options){
+        assert.equal(target,get('#mapPanel'));
+        assert.deepEqual([...options.attributeFilter],['inert']);
+      }
+    },
+    setTimeout(callback,ms){scheduled.set(++nextId,{at:now+ms,callback});return nextId},
+    clearTimeout(id){scheduled.delete(id)}
+  };
+  vm.runInNewContext(source,context);
+  const groups=[{index:1,label:'A',objectives:['A'],rows:[
+    {name:'ATV',side:'attack',cd:3},{name:'LSV',side:'defense',cd:5}
+  ]}];
+  const panel=context.window.BattlePanel.attach({
+    state:()=>({mode:'attack',id:'pc',stage:0,groups}),canEdit:()=>true,unitFor:()=>null
+  });
+  return {
+    tab(name){get('.side-tabs .active').dataset.panelTab=name;panel.render(true)},
+    filter(side){const select=get('#vehicleSide');select.value=side;select.onchange()},
+    hide(value){document.hidden=value;events.visibilitychange()},
+    collapse(value){get('#mapPanel').inert=value;onInert()},
+    buttons:()=>get('#vehicleRows').querySelectorAll('[data-timer]'),
+    pending:()=>scheduled.size,
+    advance(ms){
+      const until=now+ms;
+      while(scheduled.size){
+        assert.equal(scheduled.size,1);
+        const [id,{at,callback}]=scheduled.entries().next().value;
+        assert(at>now);
+        if(at>until)break;
+        now=at;scheduled.delete(id);callback();
+      }
+      now=until;
+    }
+  };
+}
+
+test('No timer while idle, after cancellation or after the final deadline',()=>{
+  const f=fixture();
+  assert.equal(f.pending(),0);
+  f.tab('vehicles');
+  const [a]=f.buttons();
+  assert.equal(f.pending(),0);
+  a.onclick();
+  assert.equal(f.pending(),1);
+  f.advance(1000);
+  assert.equal(a.textContent,'余 2 秒');
+  a.onclick();
+  assert.equal(a.textContent,'3 秒');
+  assert.equal(f.pending(),0);
+  a.onclick();
+  f.advance(3000);
+  assert.equal(f.pending(),0);
+  assert.equal(a.classList.contains('running'),false);
+  assert.equal(a.textContent,'3 秒');
+});
+
+test('Vehicle tab, sidebar and page visibility preserve wall-clock deadlines without polling',()=>{
+  const f=fixture();
+  f.tab('vehicles');
+  f.buttons()[1].onclick();
+  f.tab('maps');
+  assert.equal(f.pending(),0);
+  f.advance(1000);
+  f.tab('vehicles');
+  assert.equal(f.buttons()[1].textContent,'余 4 秒');
+  f.collapse(true);
+  assert.equal(f.pending(),0);
+  f.advance(1000);
+  f.collapse(false);
+  assert.equal(f.buttons()[1].textContent,'余 3 秒');
+  f.hide(true);
+  assert.equal(f.pending(),0);
+  f.advance(1000);
+  f.hide(false);
+  assert.equal(f.buttons()[1].textContent,'余 2 秒');
+  f.hide(true);
+  f.advance(60000);
+  f.hide(false);
+  assert.equal(f.buttons()[1].textContent,'5 秒');
+  assert.equal(f.pending(),0);
+});
+
+test('Only listed countdowns share a single wake-up, even when staggered',()=>{
+  const f=fixture();
+  f.tab('vehicles');
+  const [a,b]=f.buttons();
+  a.onclick();
+  f.advance(300);
+  b.onclick();
+  assert.equal(f.pending(),1);
+  f.advance(1300);
+  assert.equal(a.textContent,'余 2 秒');
+  assert.equal(b.textContent,'余 4 秒');
+  f.filter('attack');
+  f.advance(1600);
+  assert.equal(f.pending(),0);
+  f.filter('defense');
+  assert.equal(f.buttons()[0].textContent,'余 3 秒');
+  assert.equal(f.pending(),1);
+  f.advance(2100);
+  assert.equal(f.pending(),0);
+});

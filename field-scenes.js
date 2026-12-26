@@ -44,6 +44,7 @@
   }
   function visible(item,s,includeShared=true){
     const scope=item.scope||{};
+    if((scope.plan||'')!==(s.plan||''))return false;
     if(scope.mode&&scope.mode!==s.mode)return false;
     if(scope.stage&&s.stage&&scope.stage!==s.stage)return false;
     return ['event','floor'].every(k=>scope[k]?scope[k]===s[k]:includeShared||!s[k]);
