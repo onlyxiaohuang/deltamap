@@ -103,8 +103,57 @@ function resize(){
 function fit(){let r=wrap.getBoundingClientRect();if(!r.width||!r.height)return;let margin=r.width<760?12:32;view.fit=Math.min((r.width-margin*2)/SIZE,(r.height-margin*2)/SIZE);view.scale=view.fit;view.x=(r.width-SIZE*view.scale)/2;view.y=(r.height-SIZE*view.scale)/2;fitted=true;queue()}
 function clamp(){let r=wrap.getBoundingClientRect(),w=SIZE*view.scale,edge=80;view.x=w<=r.width?(r.width-w)/2:Math.min(edge,Math.max(r.width-w-edge,view.x));view.y=w<=r.height?(r.height-w)/2:Math.min(edge,Math.max(r.height-w-edge,view.y))}
 function zoom(f,cx,cy){let r=wrap.getBoundingClientRect(),old=view.scale,next=Math.min(Math.max(2.4,view.fit*12),Math.max(view.fit*.72,old*f)),x=cx??r.width/2,y=cy??r.height/2,wx=(x-view.x)/old,wy=(y-view.y)/old;view.scale=next;view.x=x-wx*next;view.y=y-wy*next;clamp();queue()}
-function queue(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;renderMap();draw();positionTextEditor();$("#zoomLabel").textContent=Math.round(view.scale/view.fit*100)+'%'})}
-function tile(m,x,y){let folder=mode==='occupy'?m.occupyFolder:m.folder,key=`${folder}:${x}:${y}`;if(cache.has(key)){const cached=cache.get(key);cache.delete(key);cache.set(key,cached);return cached}let image=new Image(),entry={image,state:'loading'};entry.promise=new Promise(resolve=>{image.onload=()=>{entry.state='ready';queue();resolve(entry)};image.onerror=()=>{entry.state='error';queue();resolve(entry)}});image.src=`${ROOT}/${folder}/4_${x}_${y}.jpg`;cache.set(key,entry);if(cache.size>512)cache.delete(cache.keys().next().value);return entry}
+// One animation frame for the two canvases. Tile I/O never changes annotations.
+let tileFrame=0,basePending=false,overlayPending=false,viewPending=false;
+function queue(){
+  viewPending=basePending=overlayPending=true;
+  schedulePaint();
+}
+function requestPaint(){
+  overlayPending=true;
+  schedulePaint();
+}
+function schedulePaint(){
+  if(queued)return;
+  queued=true;
+  requestAnimationFrame(()=>{
+    const base=basePending,overlay=overlayPending,moved=viewPending;
+    queued=basePending=overlayPending=viewPending=false;
+    if(base)renderMap();
+    if(overlay)draw();
+    if(moved){
+      positionTextEditor();
+      $("#zoomLabel").textContent=Math.round(view.scale/view.fit*100)+'%';
+    }
+  });
+}
+function tile(m,x,y){
+  const folder=mode==='occupy'?m.occupyFolder:m.folder,key=`${folder}:${x}:${y}`;
+  const cached=cache.get(key);
+  if(cached){
+    cache.delete(key);cache.set(key,cached);
+    return cached;
+  }
+  const image=new Image(),entry={image,state:'loading',frame:-1};
+  entry.promise=new Promise(resolve=>{
+    function finish(state){
+      image.onload=image.onerror=null;
+      entry.state=state;
+      resolve(entry);
+      // Export and old views still get their image, but only visible tiles repaint.
+      if(entry.frame===tileFrame&&cache.get(key)===entry){
+        basePending=true;
+        schedulePaint();
+      }
+    }
+    image.onload=()=>finish('ready');
+    image.onerror=()=>finish('error');
+  });
+  image.src=`${ROOT}/${folder}/4_${x}_${y}.jpg`;
+  cache.set(key,entry);
+  if(cache.size>512)cache.delete(cache.keys().next().value);
+  return entry;
+}
 function flatten(value,out=[]){if(Array.isArray(value))value.forEach(item=>flatten(item,out));else if(value&&typeof value==='object')out.push(value);return out}
 function poiCategory(icon){return LAYERS.find(layer=>layer.match?.test(icon))?.id}
 function gameToWorld(item,info){let x=Number(item.x),y=Number(item.y),xb=info.width/128,yb=info.height/128,px,py;if(info.rotate===90){px=128-(info.centerY+y)/yb;py=-128+(info.centerX-x)/xb}else if(info.rotate===-90){px=128+(info.centerY+y)/yb;py=-128-(info.centerX-x)/xb}else{px=128-(info.centerX-x)/xb;py=-128-(info.centerY+y)/yb}return{x:px*16,y:-py*16}}
@@ -249,7 +298,7 @@ function activeGroups(){
 }
 function floorImage(){
   const f=activeFloor();
-  if(Structures.wantsPlan(f))return FieldScenes.image(f,()=>{if(f===activeFloor()){renderScene();queue()}});
+  if(Structures.wantsPlan(f))return FieldScenes.image(f,()=>{if(f===activeFloor()){renderScene();requestPaint()}});
 }
 function focusScene(){
   const f=activeFloor(),points=currentPois().filter(p=>p.category==='objective');
@@ -544,12 +593,38 @@ function drawPois(ctx){let items=currentPois(),r=wrap.getBoundingClientRect(),si
 function hoverPoi(event){let tip=$("#poiTooltip");if(tool!=='hand'||pointer||textPoint||pickObject(pos(event))){tip.classList.remove('open');return}let s=pos(event),items=currentPois(),found=null;for(let i=items.length-1;i>=0;i--){let item=items[i];if(!project.layers[item.category])continue;let p=w2s(item);if(Math.hypot(s.x-p.x,s.y-p.y)<poiSize()/2+3){found=item;break}}if(!found){tip.classList.remove('open');return}let layer=LAYERS.find(entry=>entry.id===found.category);const source=found.unit?unitFor(found.unit)?.icon:found.icon,img=tip.querySelector('img');
 img.hidden=!source||!!localSymbols[source];if(!img.hidden)img.src=`${ICON_ROOT}/${source}.png`;tip.querySelector('b').textContent=found.name;const faction=found.unit&&({attack:mode==='occupy'?'GTI':'进攻方',defense:mode==='occupy'?'哈夫克':'防守方',both:'双方共用',unknown:'阵营待核'})[found.side];tip.querySelector('small').textContent=[faction,found.condition||layer?.name||'地图点位'].filter(Boolean).join(' · ');tip.style.left=Math.min(wrap.clientWidth-200,s.x+14)+'px';tip.style.top=Math.min(wrap.clientHeight-54,s.y+14)+'px';tip.classList.add('open')}
 function range(w,h){return{minX:Math.max(0,Math.floor((-view.x/view.scale)/TILE)),maxX:Math.min(15,Math.floor(((w-view.x)/view.scale)/TILE)),minY:Math.max(0,Math.floor((-view.y/view.scale)/TILE)),maxY:Math.min(15,Math.floor(((h-view.y)/view.scale)/TILE))}}
-function renderMap(ctx=mc,w,h){let r=wrap.getBoundingClientRect();w=w||r.width;h=h||r.height;ctx.clearRect(0,0,w,h);ctx.save();ctx.fillStyle='#080a08';ctx.fillRect(0,0,w,h);ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';let m=MAPS.find(e=>e.id===current),rg=range(w,h),ready=0,failed=0,requested=0;for(let y=rg.minY;y<=rg.maxY;y++)for(let x=rg.minX;x<=rg.maxX;x++){requested++;let t=tile(m,x,y),sx=view.x+x*TILE*view.scale,sy=view.y+y*TILE*view.scale,s=Math.ceil(TILE*view.scale)+1;if(t.state==='ready'){ready++;ctx.drawImage(t.image,sx,sy,s,s)}else{if(t.state==='error')failed++;ctx.fillStyle=(x+y)%2?'#11140f':'#0f120e';ctx.fillRect(sx,sy,s,s)}}ctx.strokeStyle='#d5f24938';ctx.lineWidth=1;ctx.strokeRect(view.x-.5,view.y-.5,SIZE*view.scale+1,SIZE*view.scale+1);ctx.restore();if(ctx===mc&&requested){
-  const loading=$("#loadingState"),unavailable=failed===requested;
-  loading.classList.toggle('hidden',!unavailable&&(ready>=Math.min(requested,2)||ready+failed===requested));
-  loading.querySelector('.spinner').hidden=unavailable;
-  loading.lastElementChild.textContent=unavailable?'无法读取底图，请重新打开 EXE 修复地图文件':'正在载入地图';
-}}
+function renderMap(ctx=mc,w,h){
+  const r=wrap.getBoundingClientRect(),live=ctx===mc;
+  w=w||r.width;h=h||r.height;
+  if(live)tileFrame++;
+  ctx.clearRect(0,0,w,h);ctx.save();
+  ctx.fillStyle='#080a08';ctx.fillRect(0,0,w,h);
+  ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+  const m=MAPS.find(e=>e.id===current),rg=range(w,h),size=TILE*view.scale,s=Math.ceil(size)+1;
+  let ready=0,failed=0,requested=0;
+  for(let y=rg.minY;y<=rg.maxY;y++)for(let x=rg.minX;x<=rg.maxX;x++){
+    requested++;
+    const t=tile(m,x,y),sx=view.x+x*size,sy=view.y+y*size;
+    if(t.state==='ready'){
+      ready++;
+      ctx.drawImage(t.image,sx,sy,s,s);
+    }else{
+      if(t.state==='error')failed++;
+      else if(live)t.frame=tileFrame;
+      ctx.fillStyle=(x+y)%2?'#11140f':'#0f120e';
+      ctx.fillRect(sx,sy,s,s);
+    }
+  }
+  ctx.strokeStyle='#d5f24938';ctx.lineWidth=1;
+  ctx.strokeRect(view.x-.5,view.y-.5,SIZE*view.scale+1,SIZE*view.scale+1);
+  ctx.restore();
+  if(live&&requested){
+    const loading=$("#loadingState"),unavailable=failed===requested;
+    loading.classList.toggle('hidden',!unavailable&&(ready>=Math.min(requested,2)||ready+failed===requested));
+    loading.querySelector('.spinner').hidden=unavailable;
+    loading.lastElementChild.textContent=unavailable?'无法读取底图，请重新打开 EXE 修复地图文件':'正在载入地图';
+  }
+}
 const w2s=p=>({x:view.x+p.x*view.scale,y:view.y+p.y*view.scale}),s2w=p=>({x:(p.x-view.x)/view.scale,y:(p.y-view.y)/view.scale});
 function drawGadget(ctx,o){let center=w2s(o.points[0]),metric=MAP_METERS[current]||[2000,2000],radius=(meters,axis)=>meters*SIZE/metric[axis]*view.scale,label=o.gadget==='dataKnife'?'数据飞刀 50+15m':'回响 75m / 120°';ctx.save();ctx.strokeStyle=o.color;ctx.fillStyle=o.color;ctx.lineWidth=2;ctx.setLineDash([8,6]);if(o.gadget==='dataKnife'){[50,65].forEach((meters,index)=>{ctx.beginPath();ctx.ellipse(center.x,center.y,radius(meters,0),radius(meters,1),0,0,Math.PI*2);ctx.globalAlpha=index?.12:.06;ctx.fill();ctx.globalAlpha=.9;ctx.stroke()});ctx.setLineDash([]);ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(center.x-9,center.y+8);ctx.lineTo(center.x+8,center.y-9);ctx.moveTo(center.x+3,center.y-10);ctx.lineTo(center.x+9,center.y-4);ctx.stroke()}else{let angle=Number.isFinite(o.angle)?o.angle:-Math.PI/2,start=angle-Math.PI/3,end=angle+Math.PI/3,rx=radius(75,0),ry=radius(75,1);ctx.beginPath();ctx.moveTo(center.x,center.y);for(let i=0;i<=32;i++){let a=start+(end-start)*i/32;ctx.lineTo(center.x+Math.cos(a)*rx,center.y+Math.sin(a)*ry)}ctx.closePath();ctx.globalAlpha=.13;ctx.fill();ctx.globalAlpha=.9;ctx.stroke();ctx.setLineDash([]);ctx.beginPath();ctx.moveTo(center.x,center.y);ctx.lineTo(center.x+Math.cos(angle)*rx,center.y+Math.sin(angle)*ry);ctx.stroke()}ctx.setLineDash([]);ctx.globalAlpha=1;ctx.font='700 11px Inter,"Microsoft YaHei",sans-serif';ctx.textBaseline='middle';let tw=ctx.measureText(label).width;ctx.fillStyle='#0a0c09df';ctx.fillRect(center.x-tw/2-6,center.y-34,tw+12,22);ctx.fillStyle=o.color;ctx.fillText(label,center.x-tw/2,center.y-23);ctx.restore()}
 function drawObject(ctx,o,alpha=1){ctx.save();ctx.globalAlpha=alpha;ctx.strokeStyle=o.color;ctx.fillStyle=o.color;ctx.lineWidth=Math.max(1.5,o.width||5);ctx.lineCap='round';ctx.lineJoin='round';let p=o.points||[];
@@ -606,7 +681,7 @@ async function importBattleReview(file){try{let data=JSON.parse(await file.text(
 function setBattleVisible(visible){$("#battleTimeline").classList.toggle('review-hidden',!visible);$("#battleToggle").classList.toggle('battle-toggle-active',visible);$("#battleToggle").setAttribute('aria-pressed',String(visible));$("#battleToggle").title=visible?'隐藏复盘':'显示复盘';localStorage.setItem('deltamap-review-visible-v2',visible?'1':'0')}
 function bindBattle(){$("#battleRounds").onclick=event=>{let button=event.target.closest('[data-battle-round]');if(!button)return;battleRound=Number(button.dataset.battleRound);renderBattleRounds()};$("#battleScrubber").oninput=event=>selectBattlePoint(Number(event.target.value));$("#importBattleReview").onclick=()=>$("#battleReviewFile").click();$("#clearBattleReview").onclick=()=>clearBattleReview();$("#battleToggle").onclick=()=>setBattleVisible($("#battleTimeline").classList.contains('review-hidden'));$("#battleReviewFile").onchange=event=>{if(event.target.files[0])importBattleReview(event.target.files[0]);event.target.value=''};setBattleVisible(localStorage.getItem('deltamap-review-visible-v2')==='1');window.DELTAMAP_BATTLE?renderBattleRounds():clearBattleReview(true)}
 function pos(e){let r=drawCanvas.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}}
-let selected=null,spaceHeld=false,paintPending=false;
+let selected=null,spaceHeld=false;
 function selectedObject(){return selected&&objects().includes(selected)?selected:null}
 function setSelection(o=null){
   if(!o&&!selected)return;
@@ -699,11 +774,7 @@ function editPoints(o,handle,dx,dy,shift){
   points[ix]={...points[ix],x:next.x};points[iy]={...points[iy],y:next.y};
   return points;
 }
-function requestPaint(){
-  if(paintPending)return;
-  paintPending=true;
-  requestAnimationFrame(()=>{paintPending=false;draw()});
-}
+
 function down(e){
   if(e.button!==0&&e.button!==1)return;
   if(textPoint){commitText();return}

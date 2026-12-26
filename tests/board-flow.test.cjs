@@ -155,3 +155,52 @@ test('Board workflow across plans, stages, imports, undo and reload',async()=>{
  }
  console.log('board smoke passed',w.DeltaMapAPI?'Pro':'Public');
 });
+
+test('Late tiles settle without repainting old views or annotations',async()=>{
+ const frames=[],loading=new Elem();
+ loading.lastElementChild=new Elem();
+ const env={...w,document:{...w.document,querySelector:s=>s==='#loadingState'?loading:get(s)},
+   requestAnimationFrame:f=>frames.push(f)};
+ env.window=env;
+ const src=load('app.js').replace('}init();',`}
+// Drive one visible tile at a time. Exports use a separate context.
+current="pc";mode="king";view={scale:8,x:0,y:0,fit:1};
+let draws=0,bases=0;
+draw=()=>draws++;
+const base=renderMap;
+renderMap=()=>{bases++;base()};
+window.probe={at:(id,x)=>{current=id;view.x=-x*TILE*view.scale;queue()},
+  tile:(id,x)=>tile(MAPS.find(m=>m.id===id),x,0),exportTo:c=>base(c,1140,880),
+  requestPaint,counts:()=>[bases,draws].join('/')};`);
+ vm.runInNewContext(src,env,{filename:'app.js'});
+ const p=env.probe;
+ function flush(counts){
+  assert.equal(frames.length,1,'one animation frame per batch');
+  frames.shift()();
+  assert.equal(p.counts(),counts,'base/annotation render counts');
+ }
+ p.at('pc',0);flush('1/1');
+ const first=p.tile('pc',0);
+ p.at('ljd',0);flush('2/2');
+ const old=p.tile('ljd',0);
+ p.at('ljd',1);flush('3/3');
+ const live=p.tile('ljd',1),offscreen=p.tile('ljd',2);
+ p.exportTo(Object.create(ctx));
+ first.image.onload();old.image.onerror();offscreen.image.onload();
+ assert.equal((await first.promise).state,'ready');
+ assert.equal((await old.promise).state,'error');
+ assert.equal((await offscreen.promise).state,'ready');
+ assert.equal(frames.length,0,'old map, panned and export-only tiles stay quiet');
+ live.image.onload();flush('4/3');
+ assert.equal((await live.promise).state,'ready');
+ p.at('pc',0);flush('5/4');
+ assert.equal(p.tile('pc',0),first,'revisit uses cached bitmap');
+ p.at('pc',1);flush('6/5');
+ p.tile('pc',1).image.onerror();flush('7/5');
+ assert.match(loading.lastElementChild.textContent,/无法读取底图/);
+ p.at('pc',2);flush('8/6');
+ p.requestPaint();p.tile('pc',2).image.onload();p.requestPaint();flush('9/7');
+ p.requestPaint();p.requestPaint();flush('9/8');
+ p.requestPaint();p.at('ljd',1);flush('10/9');
+ assert.equal(frames.length,0);
+});
