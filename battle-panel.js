@@ -94,7 +94,7 @@
           else running.set(key,Date.now()+r.cd*1000);
           refreshTimers();
         });
-        timer.title='点击开始本地冷却计时';
+        timer.title=mode==='king'?'点击手动计时。申请和审批耗时请分开记录。':'点击开始本地冷却计时';
         timer.dataset.timer=key;timer.dataset.caption=cdText(r);actions.append(timer);
       }else if(r.kind!=='disable')actions.append(node('span','vehicle-missing','冷却待核'));
       const points=(r.points||[]).filter(p=>p&&(!side.value||!p.side||p.side===side.value||p.side==='both'||p.side==='objective'||p.side==='unknown'));
@@ -159,6 +159,13 @@
           if(poi)heading.append(button('定位据点','link-btn',()=>focus(poi)));
         }
         area.append(heading);
+        if(id==='hdz'&&g.index===1&&mode!=='occupy'&&side.value!=='attack'){
+          area.append(node('p','panel-notice','A 区守方 LAV-AA 位置已调整。图上为 PC 配置参考，实际落点待核。'));
+        }
+        if(mode==='king'&&!g.rows.length){
+          area.append(node('p','panel-notice','双方部署资料待核。请分开记录部署菜单、场景车和上阶段保留车辆。'));
+          list.append(area);continue;
+        }
         let any=false;
         for(const key of ['attack','defense','both','objective','unknown']){
           if(side.value&&['attack','defense'].includes(key)&&key!==side.value)continue;
@@ -166,7 +173,7 @@
           if(group.length===0&&(!['attack','defense'].includes(key)||mode==='occupy'&&objective))continue;
           const title=node('div','vehicle-faction '+key,teamLabel(key,mode));
           area.append(title);
-          if(group.length===0)area.append(node('div','empty-side','未列出专属载具'));
+          if(group.length===0)area.append(node('div','empty-side',mode==='king'?'本方专属部署待核':'未列出专属载具'));
           for(const r of group){
             const rowKey=[id,mode,s.reference,s.event,g.index,g.rows.indexOf(r)].join('-');
             area.append(rowView(r,rowKey,mode));any=true;

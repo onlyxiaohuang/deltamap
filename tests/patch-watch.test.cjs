@@ -56,3 +56,13 @@ test('backup retains reviewed rows, rejects invalid dates and untrusted links',(
   assert.throws(()=>tracker.merge(entries,[{...entries[0],mode:'operations'}]));
   assert.throws(()=>tracker.readRSS('<!DOCTYPE x><rss/>'));
 });
+
+test('Match notices preserve mode, distinguish observer seats and keep deployment checks manual',()=>{
+  const king=notes.filter(r=>r.mode==='king');
+  assert(king.some(r=>r.title.includes('地图禁用')));
+  assert(king.some(r=>r.title.includes('训练人数')&&r.detail.includes('游戏内观战位')));
+  const aa=notes.filter(r=>r.title.includes('A 区守方 LAV-AA'));
+  assert.deepEqual(Array.from(aa,r=>r.mode).sort(),['attack','king']);
+  assert(king.some(r=>r.title.includes('部署申请')&&r.action.includes('损毁')));
+  assert(aa.every(r=>r.source.startsWith('https://apps.apple.com/')));
+});

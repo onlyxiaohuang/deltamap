@@ -99,7 +99,7 @@
   function brief(context,text,only=''){
     const list=roster(text),lines=[context.title+(only?' · '+only+'队简报':' · 首发 '+list.players.size+'/20')];
     for(const [id,{team,members}] of list.squads){
-      if(!only||id===only)lines.push(team+' · '+members.join('、'));
+      if((!only||id===only)&&members.length)lines.push(team+' · '+members.join('、'));
     }
     if(!only&&list.bench.length)lines.push('替补 · '+list.bench.join('、'));
     if(!only&&list.staff.length)lines.push('教练 · '+list.staff.join('、'));
@@ -107,6 +107,68 @@
     for(const c of cards)lines.push('• '+Squads.order(c));
     if(!cards.length)lines.push('当前范围没有未完成任务');
     return lines.join('\n');
+  }
+  // A small in-memory comparison log. Never export clipboard history with a tactic.
+  function scopeKey(s){
+    return JSON.stringify([s.id,s.mode,s.plan||'',s.stage||0,s.floor||'',s.event||'',!!s.shared]);
+  }
+  function version(text){
+    // Short display identifier for equal brief text across clients, not an identity check.
+    let a=0x811c9dc5,b=0x9e3779b9;
+    for(let i=0;i<text.length;i++){
+      const code=text.charCodeAt(i);
+      a=Math.imul(a^code,16777619);
+      b=Math.imul(b+code,2246822507);
+    }
+    return [text.length,a>>>0,b>>>0].map(n=>n.toString(36)).join('-');
+  }
+  function teamBriefs(s,text,r=roster(text)){
+    const teams=new Map();
+    for(const [id,item] of r.squads)teams.set(id,{name:item.team,people:item.members.join('、'),orders:[]});
+    for(const c of s.cards){
+      const id=teamKey(c.squad||'');
+      if(!id||c.status==='done')continue;
+      if(!teams.has(id))teams.set(id,{name:c.squad,people:'',orders:[]});
+      teams.get(id).orders.push(Squads.order(c));
+    }
+    for(const [id,t] of teams){
+      const lines=[s.title+' · '+id+'队简报'];
+      if(t.people)lines.push(t.name+' · '+t.people);
+      if(!t.orders.length)lines.push('当前范围没有未完成任务');
+      for(const line of t.orders)lines.push('• '+line);
+      t.text=lines.join('\n');
+      t.version=version(t.text);
+      t.members=version(t.name+'\n'+t.people);
+      t.tasks=version(t.orders.join('\n'));
+    }
+    return teams;
+  }
+  function copyLog(){
+    const saved=new Map();
+    function remember(key,teams,only=''){
+      const data=only?new Map(saved.get(key)):new Map();
+      for(const [id,t] of teams){
+        if(only&&id!==only)continue;
+        data.set(id,{members:t.members,tasks:t.tasks});
+      }
+      saved.delete(key);saved.set(key,data);
+      if(saved.size>40)saved.delete(saved.keys().next().value);
+    }
+    function compare(key,teams){
+      const data=saved.get(key),changes=new Map();
+      for(const [id,t] of teams){
+        const last=data?.get(id),labels=[];
+        if(!last)labels.push('未复制');
+        else{
+          if(last.members!==t.members)labels.push('名单');
+          if(last.tasks!==t.tasks)labels.push('口令');
+        }
+        changes.set(id,labels.join('和'));
+      }
+      for(const id of data?.keys()||[])if(!teams.has(id))changes.set(id,'移除');
+      return changes;
+    }
+    return {remember,compare};
   }
   function attach(api){
     const get=id=>document.getElementById(id);
@@ -119,22 +181,66 @@
       for(const [id,title] of Object.entries(names))select.add(new Option(title,id));
     }
     options(chooser,true);options(dst,false);
-    const key=s=>JSON.stringify([s.id,s.mode,s.plan]);
+    const key=s=>JSON.stringify([s.id,s.mode,s.plan,room()]);
     const changed=()=>input.value!==baseText;
-    function inspect(){
-      const s=api.state(),r=roster(input.value);
+    let copies=copyLog();
+    const copy=get('prepCopy'),preview=get('prepPreview');
+    const response=get('prepReceipt'),received=get('prepReceived'),receiptButton=get('prepAcknowledge');
+    const room=()=>window.DeltaReceipts?.room()||'';
+    const historyKey=s=>JSON.stringify([room(),scopeKey(s)]);
+    let pending=false,active=null,view=null,manual=null;
+    function showReceipts(){
+      const client=window.DeltaReceipts;
+      response.hidden=true;receiptButton.disabled=true;
+      if(!active||!client?.room())return;
+      const {teams,scope,id}=active;
+      response.hidden=false;
+      const names=(key,item)=>client.list(scope,key,item.version);
+      const current=teams.get(id);
+      if(!id){
+        const status=[];
+        for(const [key,t] of teams)if(t.orders.length){
+          const seen=names(key,t);
+          status.push(t.name+' · '+(seen.join('、')||'待确认'));
+        }
+        received.textContent=status.length?status.join(' ｜ '):'当前范围暂无待确认任务';
+      }else if(current){
+        const seen=names(id,current);
+        received.textContent=seen.length?'本版已确认 · '+seen.join('、'):'本版尚无人确认';
+      }else received.textContent='请选择有效小队';
+      if(active.dirty)received.textContent='名单尚未保存，暂不显示签收。';
+      receiptButton.hidden=!id||!client.canSend();
+      receiptButton.disabled=receiptButton.hidden||active.dirty||!current?.orders.length||id.length>32;
+    }
+    function inspect(s=view){
+      const r=roster(input.value);
       get('prepTotal').textContent=r.players.size+' / 20 首发 · '+r.bench.length+' 替补 · '+r.staff.length+' 教练';
-      const chosen=team.value,teams=new Map();
-      for(const [code,item] of r.squads)teams.set(code,item.team);
-      for(const c of s.cards){
-        const code=teamKey(c.squad||'');
-        if(code&&c.status!=='done'&&!teams.has(code))teams.set(code,c.squad);
-      }
+      const chosen=team.value,teams=teamBriefs(s,input.value,r),logKey=historyKey(s);
+      const delta=copies.compare(logKey,teams),updates=[];
       team.replaceChildren(new Option('全队 · 当前范围',''));
-      for(const [id,name] of teams)team.add(new Option(name+' · 单队',id));
+      for(const [id,t] of teams){
+        const status=delta.get(id);
+        if(status&&status!=='未复制')updates.push(t.name+'改了'+status);
+        team.add(new Option(t.name+' · '+(!status?'已复制':status==='未复制'?status:status+'有变'),id));
+      }
+      for(const [id,status] of delta)if(status==='移除')updates.push(id+'队已移除');
       if(chosen&&!teams.has(chosen))team.add(new Option(chosen+' · 请重选',chosen));
       team.value=chosen;
-      get('prepCopy').disabled=!!chosen&&!teams.has(chosen);
+      const missing=!!chosen&&!teams.has(chosen);
+      const stale=s.text!==baseText;
+      const dirty=changed()||stale;
+      active={teams,scope:scopeKey(s),logKey,id:chosen,dirty};
+      copy.disabled=pending||missing||dirty;
+      const hint=get('prepChanges');
+      hint.textContent=stale?'房间名单已变。请先复制草稿，再点「还原名单」核对。':
+        dirty?'先保存名单，再复制正式简报。':
+        updates.length?'本页上次复制后 · '+updates.join('，'):
+        '仅对比本页已复制的简报。复制不代表队员已收到。';
+      hint.classList.toggle('changed',dirty||!!updates.length);
+      const item=teams.get(chosen);
+      preview.hidden=!item;
+      preview.textContent=item?.text||'';
+      showReceipts();
       const warnings=checks({...s,text:input.value});
       const list=get('prepIssues');
       list.replaceChildren();
@@ -143,12 +249,16 @@
       }
       get('prepSummary').textContent=warnings.length?'待核对 '+warnings.length+' 项':
         !s.cards.length?'当前范围还没有小队任务':'当前范围未发现分工冲突';
-      save.disabled=!api.editable()||!changed();
-      get('prepDuplicate').disabled=!api.editable()||!dst.value||changed();
-      backup.hidden=true;
+      save.disabled=!api.editable()||!changed()||stale;
+      get('prepDiscard').hidden=!dirty;
+      get('prepDuplicate').disabled=!api.editable()||!dst.value||dirty;
+      if(manual&&(dirty||missing||manual.key!==logKey||manual.id!==chosen||
+          backup.value!==(item?.text||brief(s,s.text)))){
+        manual=null;backup.hidden=true;notice.textContent='简报已变化，请重新复制。';
+      }
     }
     function refresh(){
-      const s=api.state();
+      const s=api.state(dlg.open);
       chooser.value=s.plan;chooser.disabled=!api.editable();
       get('prepOpen').title='首发名单、任务检查与复制方案';
       if(!dlg.open)return;
@@ -157,6 +267,7 @@
       }
       get('prepTitle').textContent=s.title;
       input.readOnly=!api.editable();
+      if(!changed()&&s.text!==baseText)input.value=baseText=s.text;
       const current=totals(s.project,s.id,s.mode,s.plan);
       get('prepStats').textContent=current[0]+' 个标绘 · '+current[1]+' 个地名 · '+current[2]+' 张任务卡';
       for(const opt of dst.options){
@@ -168,40 +279,104 @@
       if(!current.some(Boolean))dst.value='';
       get('prepCopyRow').hidden=!api.editable()||!current.some(Boolean);
       get('prepCopyHint').textContent=available.length?'复制本图所有层，任务状态重置为待命。仅可复制到空方案。':'没有空方案，不会覆盖已有内容。';
-      inspect();
+      view=s;inspect(s);
     }
     chooser.onchange=()=>{api.choose(chooser.value);refresh()};
     get('prepOpen').onclick=()=>{
       api.finish();
       const s=api.state();origin=key(s);team.value='';input.value=baseText=s.text;notice.textContent='';
       dst.value=s.plan==='attack'?'attackAlt':s.plan==='defense'?'defenseAlt':'attack';
+      if(rosterDraft&&rosterDraft.room===room()&&api.editable()){
+        input.value=rosterDraft.text;baseText=rosterDraft.baseText;
+        notice.textContent='已恢复本页未保存的名单草稿。';
+      }
+      manual=null;backup.hidden=true;
       dlg.showModal();refresh();
     };
     get('prepClose').onclick=()=>dlg.close();
-    input.oninput=()=>{notice.textContent='';inspect()};
-    dst.onchange=inspect;
+    get('prepDiscard').onclick=()=>{
+      rosterDraft=null;input.value=baseText=api.state().text;
+      notice.textContent='已还原保存的名单。';refresh();
+    };
+    let rosterDraft=null;
+    input.oninput=()=>{
+      rosterDraft=changed()?{baseText,text:input.value,room:room()}:null;
+      notice.textContent='';inspect();
+    };
+    dst.onchange=()=>inspect();
     team.onchange=()=>{notice.textContent='';inspect()};
     save.onclick=()=>{
       if(!api.editable())return;
       if(api.state().text!==baseText){
-        notice.textContent='名单已被其他成员更新，请先复制草稿，重新打开后核对。';return;
+        notice.textContent='名单已更新，请先复制草稿，再点「还原名单」核对。';return;
       }
-      api.save(input.value);
+      rosterDraft=null;api.save(input.value);
       baseText=input.value=api.state().text;refresh();notice.textContent='名单已保存';
     };
     get('prepDuplicate').onclick=()=>{
       if(!api.editable()||changed())return;
       const s=api.state(),to=dst.value;
+      if(s.text!==baseText){refresh();return}
       const n=duplicate(s.project,s.id,s.mode,s.plan,to,api.makeId);
       if(!n){refresh();notice.textContent='目标已有内容或原方案为空。';return}
       dlg.close();api.choose(to);api.toast('已复制到'+label(to));
     };
-    get('prepCopy').onclick=async()=>{
-      const lines=brief(api.state(),input.value,team.value);
-      try{await navigator.clipboard.writeText(lines);notice.textContent=team.value?'已复制 '+team.value+' 队简报':'已复制全队简报'}
-      catch{backup.value=lines;backup.hidden=false;backup.select();notice.textContent='请手动复制选中文本'}
+    copy.onclick=async()=>{
+      if(copy.disabled||pending)return;
+      const s=api.state();
+      if(changed()||s.text!==baseText){refresh();return}
+      const teams=teamBriefs(s,s.text),id=team.value,logKey=historyKey(s),log=copies;
+      if(id&&!teams.has(id)){refresh();return}
+      const lines=id?teams.get(id).text:brief(s,s.text);
+      pending=true;copy.disabled=true;
+      let success=false;
+      try{await navigator.clipboard.writeText(lines);success=true;log.remember(logKey,teams,id)}
+      catch{/* Files without clipboard access can still be copied manually. */}
+      finally{pending=false}
+      if(!dlg.open)return;
+      const current=api.state();
+      if(log!==copies)return;
+      refresh();
+      if(logKey!==historyKey(current)||id!==team.value||current.text!==baseText||changed()||
+          lines!==brief(current,current.text,id)){
+        notice.textContent='当前内容已变动，请核对后重新复制。';return;
+      }
+      if(success){manual=null;backup.hidden=true;notice.textContent=id?'已复制 '+id+' 队简报':'已复制全队简报'}
+      else{
+        manual={key:logKey,id};backup.value=lines;backup.hidden=false;backup.select();
+        notice.textContent='请手动复制选中文本，本次不记为已复制。';
+      }
     };
-    return {refresh};
+    receiptButton.onclick=()=>{
+      const client=window.DeltaReceipts;
+      if(receiptButton.disabled||!client?.canSend())return;
+      const {id,scope,teams,logKey}=active,s=api.state();
+      const t=teamBriefs(s,s.text).get(id);
+      if(!t?.orders.length||t.version!==teams.get(id)?.version||logKey!==historyKey(s)||changed()||baseText!==s.text){
+        refresh();notice.textContent='简报已变化，请重新核对。';return;
+      }
+      notice.textContent=client.send(scope,id,t.version)?'已提交，回执以房间返回的昵称为准。':'已确认或连接不可用。';
+    };
+    window.addEventListener('deltamap:receipts',()=>{
+      if(!dlg.open)return;
+      if(!view||active?.logKey!==historyKey(view))refresh();
+      else showReceipts();
+    });
+    const veto=get('prepVeto');
+    let mounted=false;
+    veto.ontoggle=()=>{
+      if(!veto.open||mounted)return;
+      window.Veto.attach(get('prepVetoBody'),{maps:api.maps,open(id,plan){
+        if(!api.editable()){notice.textContent='观察者不能切换房间地图。';return}
+        if(changed()){notice.textContent='请先保存名单，再打开主案。';return}
+        dlg.close();api.openPlan(id,plan);
+      }});
+      mounted=true;
+    };
+    return {refresh,reset(){
+      if(dlg.open)dlg.close();
+      copies=copyLog();rosterDraft=null;active=null;view=null;manual=null;
+    }};
   }
-  window.Prep={hydrate,label,side,inPlan,duplicate,totals,roster,checks,brief,attach};
+  window.Prep={hydrate,label,side,inPlan,duplicate,totals,roster,checks,brief,teamBriefs,scopeKey,copyLog,attach};
 })();

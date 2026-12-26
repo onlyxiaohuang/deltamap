@@ -5,7 +5,7 @@ const path=require('node:path');
 const vm=require('node:vm');
 const source=fs.readFileSync(path.join(__dirname,'..','battle-panel.js'),'utf8');
 
-function fixture(){
+function fixture({id='pc',mode='attack',empty=false}={}){
   const nodes=new Map(),scheduled=new Map(),events={};
   let now=0,nextId=0,onInert;
   function element(){
@@ -47,12 +47,15 @@ function fixture(){
     setTimeout(callback,ms){scheduled.set(++nextId,{at:now+ms,callback});return nextId},
     clearTimeout(id){scheduled.delete(id)}
   };
+  context.BattleTables={status:()=>''};
   vm.runInNewContext(source,context);
   const groups=[{index:1,label:'A',objectives:['A'],rows:[
     {name:'ATV',side:'attack',cd:3},{name:'LSV',side:'defense',cd:5}
   ]}];
+  if(empty)groups[0].rows=[];
+  function messages(n){return [n.textContent,...(n.children||[]).map(messages)].filter(Boolean).join(' ')}
   const panel=context.window.BattlePanel.attach({
-    state:()=>({mode:'attack',id:'pc',stage:0,groups}),canEdit:()=>true,unitFor:()=>null
+    state:()=>({mode,id,stage:0,groups}),canEdit:()=>true,unitFor:()=>null
   });
   return {
     tab(name){get('.side-tabs .active').dataset.panelTab=name;panel.render(true)},
@@ -60,6 +63,7 @@ function fixture(){
     hide(value){document.hidden=value;events.visibilitychange()},
     collapse(value){get('#mapPanel').inert=value;onInert()},
     buttons:()=>get('#vehicleRows').querySelectorAll('[data-timer]'),
+    labels:()=>messages(get('#vehicleRows')),
     pending:()=>scheduled.size,
     advance(ms){
       const until=now+ms;
@@ -140,4 +144,20 @@ test('Only listed countdowns share a single wake-up, even when staggered',()=>{
   assert.equal(f.pending(),1);
   f.advance(2100);
   assert.equal(f.pending(),0);
+});
+
+test('Vehicle hints distinguish deployment uncertainty from a confirmed absence',()=>{
+  const missing=fixture({id:'yz',mode:'king',empty:true});
+  missing.tab('vehicles');
+  assert.match(missing.labels(),/双方部署资料待核/);
+  assert.doesNotMatch(missing.labels(),/未列出专属载具/);
+  assert.equal(missing.pending(),0);
+  const defense=fixture({id:'hdz',mode:'king'});
+  defense.tab('vehicles');
+  assert.match(defense.labels(),/LAV-AA.*待核/);
+  defense.filter('attack');
+  assert.doesNotMatch(defense.labels(),/LAV-AA.*待核/);
+  const occupy=fixture({id:'hdz',mode:'occupy'});
+  occupy.tab('vehicles');
+  assert.doesNotMatch(occupy.labels(),/LAV-AA.*待核/);
 });

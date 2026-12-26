@@ -70,9 +70,42 @@ test('Squad briefs keep signals and relief, excluding other members and closed o
   for(const term of ['老张','小林','小许','去 B2','结束'])assert(!brief.includes(term));
   assert(P.brief({title:'攀升',cards},names).includes('小许'));
 });
+test('Last copied version is scoped, per squad and distinct from receipt state',()=>{
+  const a={squad:'A队',role:'侦查',task:'守点',signal:'看旗',relief:'C队'};
+  const b={squad:'B队',task:'推进'};
+  const s={id:'dc',mode:'king',plan:'attack',stage:2,floor:'dc-b1',event:'',shared:true,title:'断层 · 进攻主案',cards:[a,b]};
+  const text='A小队 阿青\nB队 阿红\n教练 海风',first=P.teamBriefs(s,text),log=P.copyLog(),key=P.scopeKey(s);
+  for(const [id,row] of first){
+    assert.equal(row.text,P.brief(s,text,id));
+    assert.match(row.version,/^[a-zA-Z0-9-]{1,48}$/);
+    assert(!row.text.includes('海风'));
+  }
+  log.remember(key,first,'A');
+  assert.equal(log.compare(key,first).get('A'),'');
+  assert.equal(log.compare(key,first).get('B'),'未复制');
+  log.remember(key,first);
+  a.relief='D队';
+  const second=P.teamBriefs(s,text);
+  assert.notEqual(second.get('A').version,first.get('A').version);
+  assert.equal(second.get('B').version,first.get('B').version);
+  assert.equal(log.compare(key,second).get('A'),'口令');
+  assert.equal(log.compare(key,second).get('B'),'');
+  const changed=log.compare(key,P.teamBriefs(s,text.replace('阿红','小周')));
+  assert.equal(changed.get('B'),'名单');
+  for(const param of [{id:'yz'},{mode:'attack'},{plan:'attackAlt'},{stage:3},{floor:''},{event:'after'},{shared:false}]){
+    assert.equal(log.compare(P.scopeKey({...s,...param}),second).get('A'),'未复制');
+  }
+  a.status='done';
+  assert.equal(log.compare(key,P.teamBriefs(s,text)).get('A'),'口令');
+  assert.equal(log.compare(key,P.teamBriefs(s,'B队 阿红')).get('A'),'移除');
+  log.remember(key,second,'A');
+  assert.equal(log.compare(key,second).get('A'),'');
+  for(let i=0;i<40;i++)log.remember('other'+i,first);
+  assert.equal(log.compare(key,first).get('A'),'未复制');
+});
 test('HTML and launcher load the same offline scripts in dependency order',()=>{
   const html=read('index.html'),launcher=read(fs.existsSync(path.join(root,'launcher/Program.Pro.cs'))?'launcher/Program.Pro.cs':'launcher/Program.cs');
-  for(const f of ['assets/prep.css','assets/prep.js']){
+  for(const f of ['assets/prep.css','assets/prep.js','assets/veto.js','assets/veto.css']){
     assert(html.includes('"'+f+'"'));assert(launcher.includes('"'+f+'"'));
   }
   assert(html.indexOf('"assets/prep.js"')<html.indexOf('"app.js"'));

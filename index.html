@@ -7,13 +7,13 @@
   <link rel="stylesheet" href="battle-panel.css">
   <link rel="stylesheet" href="squads.css"><link rel="stylesheet" href="armory.css">
   <link rel="stylesheet" href="patch-watch.css"><link rel="stylesheet" href="workbench.css"><link rel="stylesheet" href="assets/structures.css">
-  <link rel="stylesheet" href="assets/prep.css">
+  <link rel="stylesheet" href="assets/prep.css"><link rel="stylesheet" href="assets/veto.css">
 </head>
 <body>
 <div class="app-shell">
   <header class="topbar">
     <button class="icon-btn" id="mapPanelButton" aria-label="展开或收起地图列表" title="展开或收起地图列表" aria-controls="mapPanel" aria-expanded="true"><i data-lucide="panel-left"></i></button>
-    <a class="brand" href="#" aria-label="DeltaMap"><span class="brand-mark">Δ</span><span class="brand-copy"><b>DELTAMAP</b><small>战术地图 v1.8.0</small></span></a>
+    <a class="brand" href="#" aria-label="DeltaMap"><span class="brand-mark">Δ</span><span class="brand-copy"><b>DELTAMAP</b><small>战术地图 v1.9.0</small></span></a>
     <div class="topbar-divider"></div><div class="map-heading"><span class="mode-label">全面战场</span><strong id="currentMapTitle">攀升</strong></div>
     <div class="save-state" id="saveState" aria-live="polite"><span class="save-dot"></span><span>已保存</span></div>
     <div class="topbar-actions">
@@ -182,12 +182,19 @@
       <label for="prepNames">全队名单</label>
       <p id="prepTotal"></p>
       <textarea id="prepNames" maxlength="2000" rows="8" spellcheck="false" placeholder="A队 小周 老李 小陈 阿风&#10;B队 山竹 小林&#10;替补 小张&#10;教练 大麦"></textarea>
-      <p>每行写队名和队员，空格或逗号分隔。教练、替补另起一行。名单跨方案共用，随战术文件和协作房分享。</p>
+      <p>每行写队名和队员，空格或逗号分隔。教练、替补另起一行。名单跨方案共用，随战术文件分享。</p>
       <button type="button" id="prepSave" class="prep-primary">保存名单</button>
+      <button type="button" id="prepDiscard" hidden>还原名单</button>
     </section>
     <section>
       <strong id="prepSummary"></strong><ul id="prepIssues"></ul>
+      <p id="prepChanges"></p>
       <div class="prep-send"><select id="prepTeam" aria-label="简报接收小队"></select><button type="button" id="prepCopy">复制简报</button></div>
+      <div id="prepPreview" aria-label="本队简报预览" hidden></div>
+      <div id="prepReceipt" hidden>
+        <p id="prepReceived" aria-live="polite"></p>
+        <button type="button" id="prepAcknowledge" hidden>我已收到这版口令</button>
+      </div>
       <textarea id="prepBrief" rows="3" readonly hidden aria-label="手动复制当前简报"></textarea>
       <div id="prepCopyRow">
         <strong>从当前方案新建</strong><p id="prepStats"></p>
@@ -196,6 +203,10 @@
       </div>
     </section>
   </div>
+  <details id="prepVeto">
+    <summary>禁选图与首局选边 · 本机</summary>
+    <div id="prepVetoBody"></div>
+  </details>
   <footer id="prepNotice" role="status"></footer>
 </dialog>
 <dialog id="workbench" aria-label="全面战场工具">
@@ -215,7 +226,7 @@
 <script src="vehicle-data.js"></script><script src="battle-tables.js"></script>
 <script src="tactics.js"></script><script src="battle-panel.js"></script><script src="assets/data/scenes.js"></script>
 <script src="assets/data/structures.js"></script><script src="assets/data/atlas-extension.js"></script><script src="assets/structures.js"></script>
-<script src="field-scenes.js"></script><script src="squads.js"></script><script src="assets/prep.js"></script>
+<script src="field-scenes.js"></script><script src="squads.js"></script><script src="assets/veto.js"></script><script src="assets/prep.js"></script>
 <script src="assets/data/armory-data.js"></script><script src="assets/data/patches.js"></script>
 <script src="armory.js"></script><script src="patch-watch.js"></script>
 <script src="workbench.js"></script><script src="app.js"></script>

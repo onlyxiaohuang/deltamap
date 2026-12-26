@@ -1,0 +1,10 @@
+#prepSheet .veto summary{cursor:pointer;color:var(--accent);font-size:12px}
+#prepSheet .veto .veto-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:8px 0}
+#prepSheet .veto :is(select,button){font-size:12px;padding:5px 8px}
+#prepSheet .veto .veto-maps{display:grid;grid-template-columns:repeat(auto-fit,minmax(106px,1fr));gap:6px;padding-bottom:8px}
+#prepSheet .veto .veto-maps label{display:flex;gap:5px;align-items:center;font-size:12px;font-weight:400}
+#prepSheet .veto .veto-maps input{width:14px;height:14px;accent-color:var(--accent)}
+#prepSheet .veto .veto-log{max-height:192px;overflow:auto}
+#prepSheet .veto .veto-log .veto-row{padding:4px 0;margin:0;border-top:1px solid var(--border2)}
+#prepSheet .veto .veto-log span{flex:1;min-width:140px;font-size:12px}
+#prepSheet .veto [role=status]{color:var(--accent);font-size:12px}

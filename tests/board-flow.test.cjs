@@ -26,6 +26,7 @@ class Elem{
  close(){this.open=false}
  focus(){}
  blur(){}
+ select(){}
  remove(){}
  matches(){return false}
  contains(){return false}
@@ -35,11 +36,11 @@ function get(s){if(!ids.has(s))ids.set(s,new Elem());return ids.get(s)}
 const w={document:{body:get('body'),head:get('head'),activeElement:null,documentElement:get('root'),querySelector:get,querySelectorAll:()=>[],getElementById:s=>get('#'+s),createElement:()=>new Elem(),createDocumentFragment:()=>new Elem(),addEventListener:noop},console,Option:class{constructor(text,value){this.text=text;this.value=value}},navigator:{},devicePixelRatio:1,requestAnimationFrame:()=>++tick,cancelAnimationFrame:noop,innerWidth:1440,innerHeight:880,setTimeout:()=>++tick,clearTimeout:noop,clearInterval:noop,addEventListener:noop,dispatchEvent:noop,CustomEvent:class{},getComputedStyle:()=>({}),ResizeObserver:class{observe(){}},MutationObserver:class{observe(){}},Path2D:class{},Image:class{},matchMedia:()=>({matches:false,addEventListener:noop}),localStorage:{getItem:k=>db.get(k)||null,setItem:(k,x)=>db.set(k,x),removeItem:k=>db.delete(k)}};
 w.window=w;vm.createContext(w);
 const load=f=>fs.readFileSync(require('node:path').join(__dirname,'..',f),'utf8');
-for(const f of ['assets/data/king-maps','assets/data/attack-reference','vehicle-data','battle-tables','tactics','battle-panel','assets/data/scenes','assets/data/structures','assets/data/atlas-extension','assets/structures','field-scenes','squads','assets/prep']){
+for(const f of ['assets/data/king-maps','assets/data/attack-reference','vehicle-data','battle-tables','tactics','battle-panel','assets/data/scenes','assets/data/structures','assets/data/atlas-extension','assets/structures','field-scenes','squads','assets/veto','assets/prep']){
  vm.runInContext(load(f+'.js'),w,{filename:f});
 }
 function start(){
- const src=load('app.js').replace('}init();','}init();window.testBoard={switchMode,setStage,add,restore,selectScene,objects,sceneCards,importFile,save,scopeDescription,currentPlan,undoData:()=>JSON.parse(history[hIndex]),project:()=>project};');
+ const src=load('app.js').replace('}init();','}init();window.testBoard={switchMode,setStage,add,restore,selectScene,objects,sceneCards,importFile,save,scopeDescription,currentPlan,refreshPrep:()=>prepPanel.refresh(),undoData:()=>JSON.parse(history[hIndex]),project:()=>project};');
  vm.runInContext(src,w,{filename:'app.js'});return w.testBoard;
 }
 get('#showCommon').checked=true;get('#planSide').value='attack';
@@ -75,6 +76,60 @@ test('Board workflow across plans, stages, imports, undo and reload',async()=>{
   api.replaceState(JSON.parse(str));assert.equal(board.currentPlan(),'defense');
   api.setReadOnly(true);get('#prepOpen').click();assert(names.readOnly);assert(get('#prepDuplicate').disabled);get('#prepClose').click();
   choose('attack');assert.equal(board.currentPlan(),'defense');
+  api.setReadOnly(false);
+ }
+ {
+  // Restore a local draft without silently publishing it to the room.
+  const names=get('#prepNames'),open=get('#prepOpen'),copy=get('#prepCopy'),team=get('#prepTeam');
+  let routeCalls=0;const original=w.Tactics;
+  w.Tactics={analyze(args){routeCalls++;return original.analyze(args)}};
+  open.click();
+  const atOpen=routeCalls;
+  for(const line of ['A队','A队 红','A队 红\nB队 蓝']){names.value=line;names.oninput()}
+  team.value='A';team.onchange();assert(copy.disabled);
+  assert.equal(routeCalls,atOpen,'typing and team selection should reuse current routes');
+  w.Tactics=original;
+  get('#prepClose').click();open.click();assert.equal(names.value,'A队 红\nB队 蓝');
+  get('#prepSave').click();assert(!copy.disabled);
+  const a={id:'call1',squad:'A队',task:'守B1',relief:'C队',scope:{mode:'king',plan:'defense',stage:2}};
+  const b={id:'call2',squad:'B队',task:'接防',scope:{mode:'king',plan:'defense',stage:2}};
+  board.project().squads.pc=[a,b];get('#prepClose').click();open.click();
+  let clip='';w.navigator.clipboard={writeText:async t=>{clip=t}};
+  await copy.onclick();assert(clip.includes('守B1')&&clip.includes('接防'));
+  a.relief='D队';get('#prepClose').click();open.click();
+  const changes=get('#prepChanges');
+  assert.match(changes.textContent,/A队改了口令/);assert(!changes.textContent.includes('B队'));
+  team.value='A';team.onchange();
+  assert(get('#prepPreview').textContent.includes('D队'));
+  w.navigator.clipboard.writeText=async()=>{throw Error('unavailable')};
+  await copy.onclick();assert(!get('#prepBrief').hidden);
+  b.task='楼梯接防';board.refreshPrep();
+  assert(!get('#prepBrief').hidden,'unrelated room edits must preserve the manual copy selection');
+  a.relief='E队';board.refreshPrep();assert(get('#prepBrief').hidden);
+  assert.match(changes.textContent,/A队改了口令/);
+  w.navigator.clipboard.writeText=async t=>{clip=t};
+  await copy.onclick();assert(!clip.includes('接防')&&!clip.includes('蓝'));
+  assert(!changes.textContent.includes('A队改了'));assert.match(changes.textContent,/B队改了口令/);
+  const receipts=new Map(),ack=get('#prepAcknowledge');
+  w.DeltaReceipts={room:()=>'TEST',canSend:()=>true,
+    list:(...args)=>receipts.get(JSON.stringify(args))||[],
+    send:(...args)=>{receipts.set(JSON.stringify(args),['甲']);return true}};
+  get('#prepClose').click();open.click();team.value='A';team.onchange();assert(!ack.disabled);
+  await copy.onclick();assert.equal(receipts.size,0);ack.click();assert.equal(receipts.size,1);
+  team.onchange();assert.match(get('#prepReceived').textContent,/甲/);
+  a.signal='信号2';team.onchange();assert(!get('#prepReceived').textContent.includes('甲'));
+  w.DeltaReceipts.canSend=()=>false;team.onchange();assert(ack.hidden&&ack.disabled);
+  let jump;
+  w.Veto.attach=(root,api)=>{jump=api.open};
+  const details=get('#prepVeto');details.open=true;details.ontoggle();
+  names.value='A队 其他人';names.oninput();jump('hdz','attack');assert.equal(board.project().currentMap,'pc');
+  get('#prepDiscard').click();jump('hdz','attack');
+  assert.equal(board.project().currentMap,'hdz');assert.equal(board.currentPlan(),'attack');
+  assert.equal(board.project().mode,'king');assert.equal(board.project().squads.pc.length,2);
+  arrow();assert.equal(board.objects().length,1);
+  open.click();jump('hdz','attack');board.restore(0);
+  assert.equal(board.objects().length,0,'opening the active main plan must preserve undo');
+  assert.equal(board.project().lineup.text,'A队 红\nB队 蓝');
  }
  console.log('board smoke passed',w.DeltaMapAPI?'Pro':'Public');
 });

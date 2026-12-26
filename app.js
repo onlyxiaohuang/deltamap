@@ -164,16 +164,41 @@ function choosePlaybook(id){
   else delete project.playbooks[poiKey(current)];
   resetHistory();counts();renderCalloutList();renderStage();renderLayers();draw();save(true);
 }
+// Open a pick and its first side in one save, including in a shared Pro room.
+function openMatchPlan(id,plan){
+  const map=MAPS.find(m=>m.id===id);
+  if(!map||!canEdit()||!['attack','defense'].includes(plan))return;
+  if(id===current&&mode==='king'&&plan===currentPlan()){closePanel();return}
+  finishBoardEdit();
+  current=project.currentMap=id;
+  mode=project.mode='king';
+  project.playbooks[poiKey(current)]=plan;
+  $("#currentMapTitle").textContent=map.name;
+  $$('#modeSwitch button').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode));
+  list();resetHistory();counts();renderCalloutList();
+  $("#loadingState").classList.remove('hidden');
+  fitted=false;fit();loadPois(current);
+  if(activeFloor())focusScene();
+  save(true);queue();closePanel();
+}
 function attachPrep(){
   prepPanel=Prep.attach({
-    editable:canEdit,choose:choosePlaybook,finish:finishBoardEdit,
+    maps:MAPS,openPlan:openMatchPlan,editable:canEdit,choose:choosePlaybook,finish:finishBoardEdit,
     makeId:()=>window.crypto?.randomUUID?.()||'prep-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),
-    state:()=>({project,id:current,mode,plan:currentPlan(),text:project.lineup.text||'',
-      title:MAPS.find(m=>m.id===current).name+' · '+scopeDescription(),
-      cards:sceneCards(),goals:currentPois().filter(p=>p.category==='objective'),stage:stageIndex(),
-      targets:Tactics.analyze({mode,stage:stageIndex(),pois:currentPois(),meters:MAP_METERS[current],
-        side:$('#planSide').value,objects:objects().filter(o=>o.type==='arrow').map(o=>({...o,
-          team:$('#enemyColor').value&&String(o.color).toLowerCase()===$('#enemyColor').value?'enemy':'friendly'}))}).targets}),
+    state(withRoutes=false){
+      const scene=activeScene(),stage=stageIndex();
+      const data={project,id:current,mode,plan:currentPlan(),text:project.lineup.text||'',
+        ...scene,shared:(!scene.floor&&!scene.event)||$('#showCommon').checked,
+        title:MAPS.find(m=>m.id===current).name+' · '+scopeDescription(),cards:sceneCards(),stage};
+      if(withRoutes){
+        const pois=currentPois(),enemy=$('#enemyColor').value;
+        data.goals=pois.filter(p=>p.category==='objective');
+        data.targets=Tactics.analyze({mode,stage,pois,meters:MAP_METERS[current],side:$('#planSide').value,
+          objects:objects().filter(o=>o.type==='arrow').map(o=>({...o,
+            team:enemy&&String(o.color).toLowerCase()===enemy?'enemy':'friendly'}))}).targets||[];
+      }
+      return data;
+    },
     save(text){
       if(!canEdit())return;
       project.lineup=text.trim()?{text}:{};
@@ -1189,7 +1214,7 @@ async function png(){const scope=scopeDescription(),floor=floorImage();const pau
   if(floor&&floor.status!=='ready'&&!activeFloor()?.model)return toast('室内图未载入，请重试');
   if(current!==m.id||scope!==scopeDescription()||JSON.stringify(view)!==pausedView)return toast('视图已切换，请重新导出');let ratio=Math.min(2,devicePixelRatio||1),out=document.createElement('canvas');out.width=Math.round(r.width*ratio);out.height=Math.round(r.height*ratio);let ctx=out.getContext('2d');ctx.scale(ratio,ratio);renderMap(ctx,r.width,r.height);draw(ctx,r.width,r.height,false);ctx.fillStyle='#0a0c09c7';ctx.fillRect(14,14,Math.min(385,r.width-28),43);ctx.fillStyle='#d5f249';ctx.font='700 11px sans-serif';ctx.fillText('DELTAMAP',25,31);ctx.fillStyle='#f1f4ed';ctx.font='600 13px "Microsoft YaHei",sans-serif';ctx.fillText(m.name+" · "+scope,25,49,Math.min(362,r.width-50));out.toBlob(blob=>{if(!blob)return toast('导出失败');download(blob,`DeltaMap-${m.name}-${stamp()}.png`);toast('PNG 已导出')},'image/png')}
 function json(){save(true);download(new Blob([JSON.stringify({...project,exportedAt:Date.now()},null,2)],{type:'application/json'}),`DeltaMap-战术方案-${stamp()}.json`);toast('战术文件已导出')}function download(blob,name){let u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1e3)}function stamp(){let n=new Date(),p=v=>String(v).padStart(2,'0');return`${n.getFullYear()}${p(n.getMonth()+1)}${p(n.getDate())}-${p(n.getHours())}${p(n.getMinutes())}`}
-async function importFile(file){if(!canEdit())return;hideText();cancelCallout();try{let p=JSON.parse(await file.text());if(!canEdit())return;if(p.version!==1||!p.drawings)throw 0;let next=blank();MAPS.forEach(m=>{next.drawings[m.id]=Array.isArray(p.drawings[m.id])?p.drawings[m.id]:[];next.callouts[m.id]=Array.isArray(p.callouts?.[m.id])?p.callouts[m.id]:[]});next.layers={...defaultLayers(),...(p.layers||{})};next.stages=p.stages||{};FieldScenes.hydrate(next,p);Prep.hydrate(next,p);next.mode=cleanMode(p.mode);next.currentMap=MAPS.some(m=>m.id===p.currentMap)?p.currentMap:current;project=next;current=next.currentMap;mode=next.mode;finishPick();squadPanel?.reset();list();$$('#modeSwitch button').forEach(button=>button.classList.toggle('active',button.dataset.mode===mode));$("#currentMapTitle").textContent=MAPS.find(m=>m.id===current).name;resetHistory();counts();renderLayers();renderCalloutList();renderStage();loadPois(current);save(true);fitted=false;fit();if(activeFloor())focusScene();toast('战术文件已恢复')}catch{toast('无法读取该战术文件')}}
+async function importFile(file){if(!canEdit())return;hideText();cancelCallout();try{let p=JSON.parse(await file.text());if(!canEdit())return;if(p.version!==1||!p.drawings)throw 0;let next=blank();MAPS.forEach(m=>{next.drawings[m.id]=Array.isArray(p.drawings[m.id])?p.drawings[m.id]:[];next.callouts[m.id]=Array.isArray(p.callouts?.[m.id])?p.callouts[m.id]:[]});next.layers={...defaultLayers(),...(p.layers||{})};next.stages=p.stages||{};FieldScenes.hydrate(next,p);Prep.hydrate(next,p);next.mode=cleanMode(p.mode);next.currentMap=MAPS.some(m=>m.id===p.currentMap)?p.currentMap:current;prepPanel?.reset();project=next;current=next.currentMap;mode=next.mode;finishPick();squadPanel?.reset();list();$$('#modeSwitch button').forEach(button=>button.classList.toggle('active',button.dataset.mode===mode));$("#currentMapTitle").textContent=MAPS.find(m=>m.id===current).name;resetHistory();counts();renderLayers();renderCalloutList();renderStage();loadPois(current);save(true);fitted=false;fit();if(activeFloor())focusScene();toast('战术文件已恢复')}catch{toast('无法读取该战术文件')}}
 function reviewTime(seconds){let value=Math.max(0,Number(seconds)||0);return`${String(Math.floor(value/60)).padStart(2,'0')}:${String(value%60).padStart(2,'0')}`}
 function parseReviewTime(value){let parts=String(value||'').trim().split(':').map(Number);return parts.length===2&&parts.every(Number.isFinite)?Math.max(0,parts[0]*60+Math.min(59,parts[1])):0}
 function reviewEscape(value){let node=document.createElement('span');node.textContent=String(value||'');return node.innerHTML}
