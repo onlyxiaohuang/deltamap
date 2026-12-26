@@ -14,7 +14,10 @@
 #floorOpacity{width:21%;max-width:80px}
 #eventNotice{width:100%;text-align:left;border:0;border-left:2px solid #d5f249;font:inherit;color:#cfdda5;background:#1c251a;padding:5px 6px;cursor:pointer}
 #eventNotice:hover{color:white}
-#locateScene{color:#d5f249;cursor:pointer;border:0;background:none;font-size:11px;padding:2px 0}
+#locateScene,#retryFloor{color:#d5f249;cursor:pointer;border:0;background:none;font-size:11px;padding:2px 0}
+#retryMap{position:absolute;z-index:6;right:14px;top:50%;transform:translateY(-50%);max-width:calc(100% - 90px);border:1px solid #8a7139;background:#211e14;color:#ffe29e;border-radius:5px;padding:7px 10px;font:12px system-ui;cursor:pointer}
+#retryMap:hover,#retryMap:focus-visible{border-color:#ffe29e}
+@media(max-width:760px){#retryMap{right:60px}}
 #pickBanner{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:12;white-space:nowrap;color:#101510;background:#d5f249;padding:10px 13px;border:0;border-radius:7px;cursor:pointer;font-size:13px}
 #drawCanvas.pick-task{cursor:crosshair!important}
 .topbar-actions .bench-link{display:inline-flex;align-items:center;justify-content:center;width:auto;padding:0 10px;gap:6px;font-size:13px;font-weight:600;white-space:nowrap}

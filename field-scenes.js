@@ -61,7 +61,16 @@
     if(scope.stage&&s.stage&&scope.stage!==s.stage)return false;
     return ['event','floor'].every(k=>scope[k]?scope[k]===s[k]:includeShared||!s[k]);
   }
-  function image(f,refresh){
+  function retryImage(f){
+    const old=images.get(f?.file);
+    if(!old||old.status==='ready')return false;
+    old.refresh=null;
+    images.delete(f.file);
+    old.cancel?.();
+    image(f,undefined,true);
+    return true;
+  }
+  function image(f,refresh,retry=false){
     const file=f?.file;
     if(!file)return;
     const cached=images.get(file);
@@ -73,7 +82,10 @@
     const img=new Image(),entry={img,status:'loading',pixels:0,refresh};
     images.set(file,entry);trimImages();
     entry.ready=new Promise(resolve=>{
+      entry.cancel=()=>{finish('error');img.removeAttribute?.('src')};
       function finish(status){
+        if(entry.status!=='loading')return;
+        entry.cancel=null;
         img.onload=img.onerror=null;
         entry.status=status;
         // An export may hold the entry after eviction. Resolve it without
@@ -90,7 +102,7 @@
       img.onload=()=>finish('ready');
       img.onerror=()=>finish('error');
     });
-    img.src='assets/interiors/'+file;
+    img.src='assets/interiors/'+file+(retry?'?retry='+Date.now():'');
     return entry;
   }
   function overlay(ctx,f,entry,view,opacity){
@@ -127,5 +139,5 @@
     }
     ctx.restore();
   }
-  window.FieldScenes={available,eventFor,hydrate,visible,scene,floors,phase,image,overlay,flags};
+  window.FieldScenes={available,eventFor,hydrate,visible,scene,floors,phase,image,retryImage,overlay,flags};
 })();

@@ -134,16 +134,49 @@ function schedulePaint(){
     }
   });
 }
-function tile(m,x,y){
-  const folder=mode==='occupy'?m.occupyFolder:m.folder,key=`${folder}:${x}:${y}`;
+// One watchdog for the current viewport. A late response can still finish
+// normally. Only the user can retry an image that has stalled or failed.
+const imageWaitMs=12000;
+let loadWatch=null,watchDue=0;
+function watchVisibleImages(due){
+  if(due===watchDue)return;
+  if(loadWatch!==null)clearTimeout(loadWatch);
+  loadWatch=null;watchDue=due;
+  if(due)loadWatch=setTimeout(()=>{
+    watchDue=0;loadWatch=null;basePending=true;schedulePaint();
+  },Math.max(1,due-Date.now()));
+}
+function tileKey(m,x,y){return (mode==='occupy'?m.occupyFolder:m.folder)+':'+x+':'+y}
+function retryMap(){
+  const {width,height}=wrap.getBoundingClientRect(),rg=range(width,height);
+  const m=MAPS.find(e=>e.id===current),now=Date.now();
+  let retried=0;
+  for(let y=rg.minY;y<=rg.maxY;y++)for(let x=rg.minX;x<=rg.maxX;x++){
+    const key=tileKey(m,x,y),entry=cache.get(key);
+    if(!entry)continue;
+    if(entry.state==='error'||entry.state==='loading'&&entry.due<=now){
+      cache.delete(key);
+      entry.cancel?.();
+      tile(m,x,y,true);retried++;
+    }
+  }
+  $('#retryMap').hidden=true;
+  basePending=true;schedulePaint();
+  if(retried)toast('重试 '+retried+' 块底图，仍缺失请重新打开 EXE');
+}
+function tile(m,x,y,retry=false){
+  const folder=mode==='occupy'?m.occupyFolder:m.folder,key=tileKey(m,x,y);
   const cached=cache.get(key);
   if(cached){
     cache.delete(key);cache.set(key,cached);
     return cached;
   }
-  const image=new Image(),entry={image,state:'loading',frame:-1};
+  const image=new Image(),entry={image,state:'loading',frame:-1,due:Date.now()+imageWaitMs};
   entry.promise=new Promise(resolve=>{
+    entry.cancel=()=>{finish('error');image.removeAttribute?.('src')};
     function finish(state){
+      if(entry.state!=='loading')return;
+      entry.cancel=null;
       image.onload=image.onerror=null;
       entry.state=state;
       resolve(entry);
@@ -156,7 +189,7 @@ function tile(m,x,y){
     image.onload=()=>finish('ready');
     image.onerror=()=>finish('error');
   });
-  image.src=`${ROOT}/${folder}/4_${x}_${y}.jpg`;
+  image.src=`${ROOT}/${folder}/4_${x}_${y}.jpg`+(retry?'?retry='+Date.now():'');
   cache.set(key,entry);
   if(cache.size>512)cache.delete(cache.keys().next().value);
   return entry;
@@ -342,6 +375,22 @@ function activeGroups(){
   result[index-1]=group;
   return result;
 }
+let floorWatch=null,watchedImage=null;
+function updateFloorRetry(image){
+  if(watchedImage!==image){
+    if(floorWatch!==null)clearTimeout(floorWatch);
+    floorWatch=null;watchedImage=image;
+    if(image?.status==='loading'){
+      floorWatch=setTimeout(()=>{
+        floorWatch=null;
+        if(watchedImage===image&&image.status==='loading')$('#retryFloor').hidden=false;
+      },imageWaitMs);
+    }
+  }else if(image?.status!=='loading'&&floorWatch!==null){
+    clearTimeout(floorWatch);floorWatch=null;
+  }
+  $('#retryFloor').hidden=!(image?.status==='error'||image?.status==='loading'&&floorWatch===null);
+}
 function floorImage(){
   const f=activeFloor();
   if(Structures.wantsPlan(f))return FieldScenes.image(f,()=>{if(f===activeFloor()){renderScene();requestPaint()}});
@@ -373,6 +422,7 @@ function renderScene(){
   fl.title=fl.selectedOptions[0]?.text||'';ev.title=ev.selectedOptions[0]?.text||'';fl.disabled=ev.disabled=!canEdit();
   const count=SceneData.floors[current]?.filter(i=>FieldScenes.available(i,mode)).length;
   const image=floorImage(),failed=image?.status==='error';
+  updateFloorRetry(image);
   const msg=failed?(f?.model?'缺图 · 已用剖线':'室内图缺失'):image?.status==='loading'?'载入室内图…':
     f?.model?Structures.caption(f):f?'社区室内图':
     floor?'手动分层 · 共用底图':event&&info?(mode==='king'?'社区阶段参考':eventLayer()?'社区点位与边界':'腾讯阶段点位'):
@@ -435,6 +485,12 @@ function attachScenes(){
     selectScene({event,floor:matched||(reset?'':activeScene().floor)});
   };
   $('#locateScene').onclick=focusScene;
+  $('#retryFloor').onclick=()=>{
+    if($('#retryFloor').hidden||watchedImage!==floorImage())return;
+    if(FieldScenes.retryImage(activeFloor())){
+      renderScene();requestPaint();
+    }
+  };
   $('#floorOpacity').oninput=()=>draw();
   $('#showCommon').onchange=()=>{
     commitText();cancelCallout();resetHistory();renderCalloutList();counts();squadPanel?.render();battlePanel?.render(true);draw();
@@ -636,8 +692,12 @@ function poiSize(){return Math.round(Math.min(30,Math.max(14,18*view.scale/.18))
 function drawPois(ctx){let items=currentPois(),r=wrap.getBoundingClientRect(),size=poiSize();items.forEach(item=>{if(!project.layers[item.category])return;let p=w2s(item);if(p.x<-24||p.y<-24||p.x>r.width+24||p.y>r.height+24)return;if(item.unit){drawUnit(ctx,{unit:item.unit,points:[item],width:size<20?2:5,color:item.side==='attack'?'#82ceff':item.side==='defense'?'#ff958b':'#efefef'});return}let icon=getPoiIcon(item.icon);if(icon.state==='ready'){ctx.save();ctx.shadowColor='#000a';ctx.shadowBlur=4;drawSymbol(ctx,icon.image,p.x,p.y,size);ctx.restore()}else{ctx.beginPath();ctx.arc(p.x,p.y,4,0,Math.PI*2);ctx.fillStyle='#d5f249';ctx.fill()}})}
 function hoverPoi(event){let tip=$("#poiTooltip");if(tool!=='hand'||pointer||textPoint||pickObject(pos(event))){tip.classList.remove('open');return}let s=pos(event),items=currentPois(),found=null;for(let i=items.length-1;i>=0;i--){let item=items[i];if(!project.layers[item.category])continue;let p=w2s(item);if(Math.hypot(s.x-p.x,s.y-p.y)<poiSize()/2+3){found=item;break}}if(!found){tip.classList.remove('open');return}let layer=LAYERS.find(entry=>entry.id===found.category);const source=found.unit?unitFor(found.unit)?.icon:found.icon,img=tip.querySelector('img');
 img.hidden=!source||!!localSymbols[source];if(!img.hidden)img.src=`${ICON_ROOT}/${source}.png`;tip.querySelector('b').textContent=found.name;const faction=found.unit&&({attack:mode==='occupy'?'GTI':'进攻方',defense:mode==='occupy'?'哈夫克':'防守方',both:'双方共用',unknown:'阵营待核'})[found.side];tip.querySelector('small').textContent=[faction,found.condition||layer?.name||'地图点位'].filter(Boolean).join(' · ');tip.style.left=Math.min(wrap.clientWidth-200,s.x+14)+'px';tip.style.top=Math.min(wrap.clientHeight-54,s.y+14)+'px';tip.classList.add('open')}
-function range(w,h){return{minX:Math.max(0,Math.floor((-view.x/view.scale)/TILE)),maxX:Math.min(15,Math.floor(((w-view.x)/view.scale)/TILE)),minY:Math.max(0,Math.floor((-view.y/view.scale)/TILE)),maxY:Math.min(15,Math.floor(((h-view.y)/view.scale)/TILE))}}
-function renderMap(ctx=mc,w,h){
+function range(w,h){
+  const size=TILE*view.scale;
+  return {minX:Math.max(0,Math.floor(-view.x/size)),maxX:Math.min(15,Math.ceil((w-view.x)/size)-1),
+    minY:Math.max(0,Math.floor(-view.y/size)),maxY:Math.min(15,Math.ceil((h-view.y)/size)-1)};
+}
+function renderMap(ctx=mc,w,h,tiles){
   const r=wrap.getBoundingClientRect(),live=ctx===mc;
   w=w||r.width;h=h||r.height;
   if(live)tileFrame++;
@@ -645,16 +705,21 @@ function renderMap(ctx=mc,w,h){
   ctx.fillStyle='#080a08';ctx.fillRect(0,0,w,h);
   ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
   const m=MAPS.find(e=>e.id===current),rg=range(w,h),size=TILE*view.scale,s=Math.ceil(size)+1;
-  let ready=0,failed=0,requested=0;
+  const now=Date.now();
+  let ready=0,failed=0,requested=0,stalled=0,due=0;
   for(let y=rg.minY;y<=rg.maxY;y++)for(let x=rg.minX;x<=rg.maxX;x++){
     requested++;
-    const t=tile(m,x,y),sx=view.x+x*size,sy=view.y+y*size;
+    const t=tiles?tiles[requested-1]:tile(m,x,y),sx=view.x+x*size,sy=view.y+y*size;
     if(t.state==='ready'){
       ready++;
       ctx.drawImage(t.image,sx,sy,s,s);
     }else{
       if(t.state==='error')failed++;
-      else if(live)t.frame=tileFrame;
+      else if(live){
+        t.frame=tileFrame;
+        if(t.due<=now)stalled++;
+        else if(!due||t.due<due)due=t.due;
+      }
       ctx.fillStyle=(x+y)%2?'#11140f':'#0f120e';
       ctx.fillRect(sx,sy,s,s);
     }
@@ -662,11 +727,17 @@ function renderMap(ctx=mc,w,h){
   ctx.strokeStyle='#d5f24938';ctx.lineWidth=1;
   ctx.strokeRect(view.x-.5,view.y-.5,SIZE*view.scale+1,SIZE*view.scale+1);
   ctx.restore();
-  if(live&&requested){
-    const loading=$("#loadingState"),unavailable=failed===requested;
-    loading.classList.toggle('hidden',!unavailable&&(ready>=Math.min(requested,2)||ready+failed===requested));
-    loading.querySelector('.spinner').hidden=unavailable;
-    loading.lastElementChild.textContent=unavailable?'无法读取底图，请重新打开 EXE 修复地图文件':'正在载入地图';
+  if(!live)return;
+  watchVisibleImages(due);
+  const loading=$("#loadingState"),retry=$('#retryMap'),missing=failed+stalled;
+  const unavailable=requested>0&&missing===requested;
+  loading.classList.toggle('hidden',!requested||!!missing||ready>=Math.min(requested,2));
+  loading.querySelector('.spinner').hidden=unavailable;
+  loading.lastElementChild.textContent=unavailable?'无法读取底图，请重试':'正在载入地图';
+  retry.hidden=!missing;
+  if(missing){
+    retry.textContent=(unavailable?'无法读取底图':'缺 '+missing+' 块底图')+' · 重试缺图';
+    retry.title='只重试当前视野内失败或超时的底图。仍失败请重新打开 EXE。';
   }
 }
 const w2s=p=>({x:view.x+p.x*view.scale,y:view.y+p.y*view.scale}),s2w=p=>({x:(p.x-view.x)/view.scale,y:(p.y-view.y)/view.scale});
@@ -1315,20 +1386,44 @@ function toast(msg){let e=$("#toast");e.textContent=msg;e.classList.add('show');
     $('#mapPanel').inert=true;$('#mapPanelButton').setAttribute('aria-expanded','false');
   }
 }
-async function png(){const scope=scopeDescription(),floor=floorImage();const pausedView=JSON.stringify(view);let r=wrap.getBoundingClientRect(),m=MAPS.find(e=>e.id===current),rg=range(r.width,r.height),wait=[];if(floor)wait.push(floor.ready);for(let y=rg.minY;y<=rg.maxY;y++)for(let x=rg.minX;x<=rg.maxX;x++)wait.push(tile(m,x,y).promise);toast('正在生成图片…');
+async function png(){
+  const scope=scopeDescription(),floor=floorImage(),pausedView=JSON.stringify(view);
+  const r=wrap.getBoundingClientRect(),m=MAPS.find(e=>e.id===current),rg=range(r.width,r.height);
+  const wait=[],tiles=[];
+  if(floor)wait.push(floor.ready);
+  for(let y=rg.minY;y<=rg.maxY;y++)for(let x=rg.minX;x<=rg.maxX;x++){
+    const entry=tile(m,x,y);
+    tiles.push(entry);wait.push(entry.promise);
+  }
+  if(!tiles.length)return toast('视图内没有底图，请先回到地图');
+  const now=Date.now();
+  if(tiles.some(t=>t.state==='error'||t.state==='loading'&&t.due<=now)){
+    if($('#retryMap').hidden){basePending=true;schedulePaint()}
+    return toast('底图不完整，点「重试缺图」后再导出');
+  }
+  toast('正在生成图片…');
   for(const o of objects()){
     if(o.type!=='unit')continue;
     const name=unitFor(o.unit)?.icon;
     if(name&&!localSymbols[name])wait.push(getPoiIcon(name).promise);
   }
   for(const item of currentPois())if(project.layers[item.category]){
+    const p=w2s(item);
+    if(p.x<-24||p.y<-24||p.x>r.width+24||p.y>r.height+24)continue;
     const icon=item.unit?unitFor(item.unit)?.icon:item.icon;
     if(icon&&!localSymbols[icon])wait.push(getPoiIcon(icon).promise);
   }
-  await Promise.all(wait);
+  let timer;
+  const timeout=new Promise(resolve=>{timer=setTimeout(()=>resolve(false),imageWaitMs)});
+  let loaded;
+  try{loaded=await Promise.race([Promise.all(wait),timeout])}
+  finally{clearTimeout(timer)}
+  if(current!==m.id||scope!==scopeDescription()||JSON.stringify(view)!==pausedView)return toast('视图已切换，请重新导出');
   if(floor!==floorImage())return toast('室内图显示已改变，请重新导出');
-  if(floor&&floor.status!=='ready'&&!activeFloor()?.model)return toast('室内图未载入，请重试');
-  if(current!==m.id||scope!==scopeDescription()||JSON.stringify(view)!==pausedView)return toast('视图已切换，请重新导出');let ratio=Math.min(2,devicePixelRatio||1),out=document.createElement('canvas');out.width=Math.round(r.width*ratio);out.height=Math.round(r.height*ratio);let ctx=out.getContext('2d');ctx.scale(ratio,ratio);renderMap(ctx,r.width,r.height);draw(ctx,r.width,r.height,false);ctx.fillStyle='#0a0c09c7';ctx.fillRect(14,14,Math.min(385,r.width-28),43);ctx.fillStyle='#d5f249';ctx.font='700 11px sans-serif';ctx.fillText('DELTAMAP',25,31);ctx.fillStyle='#f1f4ed';ctx.font='600 13px "Microsoft YaHei",sans-serif';ctx.fillText(m.name+" · "+scope,25,49,Math.min(362,r.width-50));out.toBlob(blob=>{if(!blob)return toast('导出失败');download(blob,`DeltaMap-${m.name}-${stamp()}.png`);toast('PNG 已导出')},'image/png')}
+  if(tiles.some(t=>t.state!=='ready'))return toast('底图不完整，点「重试缺图」后再导出');
+  if(floor&&floor.status!=='ready'&&!activeFloor()?.model)return toast('室内图未载入，请重试室内图');
+  if(!loaded)return toast('图片载入超时，请稍后重试');
+  let ratio=Math.min(2,devicePixelRatio||1),out=document.createElement('canvas');out.width=Math.round(r.width*ratio);out.height=Math.round(r.height*ratio);let ctx=out.getContext('2d');ctx.scale(ratio,ratio);renderMap(ctx,r.width,r.height,tiles);draw(ctx,r.width,r.height,false);ctx.fillStyle='#0a0c09c7';ctx.fillRect(14,14,Math.min(385,r.width-28),43);ctx.fillStyle='#d5f249';ctx.font='700 11px sans-serif';ctx.fillText('DELTAMAP',25,31);ctx.fillStyle='#f1f4ed';ctx.font='600 13px "Microsoft YaHei",sans-serif';ctx.fillText(m.name+" · "+scope,25,49,Math.min(362,r.width-50));out.toBlob(blob=>{if(!blob)return toast('导出失败');download(blob,`DeltaMap-${m.name}-${stamp()}.png`);toast('PNG 已导出')},'image/png')}
 function json(){save(true);download(new Blob([JSON.stringify({...project,exportedAt:Date.now()},null,2)],{type:'application/json'}),`DeltaMap-战术方案-${stamp()}.json`);toast('战术文件已导出')}function download(blob,name){let u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1e3)}function stamp(){let n=new Date(),p=v=>String(v).padStart(2,'0');return`${n.getFullYear()}${p(n.getMonth()+1)}${p(n.getDate())}-${p(n.getHours())}${p(n.getMinutes())}`}
 async function importFile(file){if(!canEdit())return;hideText();cancelCallout();try{let p=JSON.parse(await file.text());if(!canEdit())return;if(p.version!==1||!p.drawings)throw 0;let next=blank();MAPS.forEach(m=>{next.drawings[m.id]=Array.isArray(p.drawings[m.id])?p.drawings[m.id]:[];next.callouts[m.id]=Array.isArray(p.callouts?.[m.id])?p.callouts[m.id]:[]});next.layers={...defaultLayers(),...(p.layers||{})};next.stages=p.stages||{};FieldScenes.hydrate(next,p);Prep.hydrate(next,p);next.mode=cleanMode(p.mode);next.currentMap=MAPS.some(m=>m.id===p.currentMap)?p.currentMap:current;prepPanel?.reset();battlePanel?.resetTimers();project=next;current=next.currentMap;mode=next.mode;finishPick();squadPanel?.reset();list();$$('#modeSwitch button').forEach(button=>button.classList.toggle('active',button.dataset.mode===mode));$("#currentMapTitle").textContent=MAPS.find(m=>m.id===current).name;resetHistory();counts();renderLayers();renderCalloutList();renderStage();loadPois(current);save(true);fitted=false;fit();if(activeFloor())focusScene();toast('战术文件已恢复')}catch{toast('无法读取该战术文件')}}
 function reviewTime(seconds){let value=Math.max(0,Number(seconds)||0);return`${String(Math.floor(value/60)).padStart(2,'0')}:${String(value%60).padStart(2,'0')}`}
@@ -1346,6 +1441,7 @@ function playReviewAt(time){let point=pointForTime(time);reviewPlayback=point;$(
 function bindReview(){let syncMeta=()=>{project.review.round=reviewNumber('#reviewRound',99)||1;project.review.attack=$("#reviewAttack").value.trim();project.review.defense=$("#reviewDefense").value.trim();project.review.attackColor=$("#reviewAttackColor").value;project.review.defenseColor=$("#reviewDefenseColor").value;project.review.videoStartSecond=parseReviewTime($("#reviewVideoStart").value);project.review.videoEndSecond=parseReviewTime($("#reviewVideoEnd").value);renderReview();save()};['#reviewRound','#reviewAttack','#reviewDefense','#reviewAttackColor','#reviewDefenseColor','#reviewVideoStart','#reviewVideoEnd'].forEach(id=>$(id).addEventListener('change',syncMeta));['#reviewMinute','#reviewSecond'].forEach(id=>$(id).addEventListener('input',()=>$("#reviewTimeLabel").textContent=reviewTime(reviewNumber('#reviewMinute',99)*60+reviewNumber('#reviewSecond',59))));$("#reviewScrubber").oninput=event=>playReviewAt(Number(event.target.value));$("#exitReviewPlayback").onclick=()=>{reviewPlayback=null;$("#reviewActivePoint").textContent='已退出播放，可继续编辑地图单位';renderReview();draw()};$("#addReviewPoint").onclick=addReviewPoint;$("#reviewTimeline").onclick=event=>{let remove=event.target.closest('[data-delete-review]');if(remove){if(reviewPlayback?.id===remove.dataset.deleteReview)reviewPlayback=null;project.review.points=project.review.points.filter(point=>point.id!==remove.dataset.deleteReview);renderReview();save();draw();return}let entry=event.target.closest('[data-review-id]'),point=entry&&project.review.points.find(item=>item.id===entry.dataset.reviewId);if(point)loadReviewPoint(point)}}
 function bindLayers(){$$('.side-tabs button').forEach(button=>button.onclick=()=>{$$('.side-tabs button').forEach(entry=>{let active=entry===button;entry.classList.toggle('active',active);entry.setAttribute('aria-selected',String(active))});$$('.panel-pane').forEach(pane=>pane.classList.toggle('active',pane.dataset.panelPane===button.dataset.panelTab));battlePanel?.render(true);squadPanel?.render()});$$('#modeSwitch button').forEach(button=>button.onclick=()=>switchMode(button.dataset.mode));$("#prevStage").onclick=()=>changeStage(-1);$("#nextStage").onclick=()=>changeStage(1);$("#layerList").onclick=event=>{let item=event.target.closest('.layer-item');if(!item)return;project.layers[item.dataset.layer]=!project.layers[item.dataset.layer];renderLayers();draw();save()};$("#toggleAllLayers").onclick=()=>{let enable=!LAYERS.every(layer=>project.layers[layer.id]);LAYERS.forEach(layer=>project.layers[layer.id]=enable);renderLayers();draw();save()};$("#calloutList").onclick=event=>{let entry=event.target.closest('[data-callout-id]'),action=event.target.closest('[data-callout-action]')?.dataset.calloutAction;if(!entry||!action||!canEdit())return;let callouts=project.callouts[current],item=callouts.find(value=>value.id===entry.dataset.calloutId);if(!item)return;if(action==='delete')project.callouts[current]=callouts.filter(value=>value!==item);if(action==='area')item.showArea=item.showArea===false;if(action==='name')item.showName=item.showName===false;renderCalloutList();save();draw()};drawCanvas.addEventListener('pointermove',hoverPoi);drawCanvas.addEventListener('pointerleave',()=>$("#poiTooltip").classList.remove('open'))}
 function bind(){
+  $('#retryMap').onclick=retryMap;
   $('#mapList').onclick=e=>{const item=e.target.closest('.map-item');if(item)switchMap(item.dataset.map)};
   $('#toolRail').onclick=e=>{
     const b=e.target.closest('.tool-btn');if(!b)return;

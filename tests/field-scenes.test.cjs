@@ -16,8 +16,21 @@ function interiorCache(){
   }};
   ctx.window=ctx;
   vm.runInNewContext(fs.readFileSync(path.join(base,'field-scenes.js'),'utf8'),ctx);
-  return {requests,read:(file,refresh=()=>{})=>ctx.FieldScenes.image({file},refresh)};
+  return {requests,retry:file=>ctx.FieldScenes.retryImage({file}),read:(file,refresh=()=>{})=>ctx.FieldScenes.image({file},refresh)};
 }
+test('Retrying a failed or stalled floor preserves healthy cached images and ignores late responses',async()=>{
+  const {requests,read,retry}=interiorCache();
+  const good=read('ok');good.img.load();assert.equal(retry('ok'),false);
+  const failed=read('bad');failed.img.onerror();assert(retry('bad'));
+  const pending=read('bad',()=>assert.fail('stale callback')),late=pending.img.onload;
+  assert(retry('bad'));assert.equal(await pending.ready,'error');
+  const restored=read('bad');late();assert.equal(restored.status,'loading');
+  assert.match(restored.img.src,/\?retry=/);assert(!good.img.src.includes('?'));
+  restored.img.load();assert.equal(await restored.ready,'ready');
+  assert.equal(read('bad'),restored);assert.equal(read('ok'),good);
+  assert.equal(requests.length,4);assert.equal(retry('missing'),false);
+});
+
 test('Interior cache favors recent floors and caps pixel cost and tiny entries independently',()=>{
   const {requests,read}=interiorCache();
   const list=[];

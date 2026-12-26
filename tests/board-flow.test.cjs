@@ -518,6 +518,76 @@ test('Local radio checks follow the team and the named starter without marking a
  at('Close').click();
 });
 
+test('Export refuses missing tiles and manual retry only reloads visible failures or stalls',async()=>{
+ const nodes=new Map(),el=id=>{if(!nodes.has(id))nodes.set(id,new Elem());return nodes.get(id)};
+ const retry=el('#retryMap'),frames=[],timers=new Map(),log=[],downloads=[],requests=[],listeners=[];
+ let now=0,sequence=0,rect={width:1140,height:880};
+ el('#loadingState').lastElementChild=new Elem();
+ el('#canvasWrap').getBoundingClientRect=()=>rect;
+ const env={...w,document:{...w.document,hidden:false,querySelector:el,getElementById:s=>el('#'+s),
+   createElement:()=>Object.assign(new Elem(),{toBlob:done=>done('png')}),
+   addEventListener:(key,fn)=>{if(key==='visibilitychange')listeners.push(fn)}},
+   Image:class{constructor(){requests.push(this)}},Date:class extends Date{static now(){return now}},
+   setTimeout(fn,ms){timers.set(++sequence,{fn,at:now+ms});return sequence},
+   clearTimeout:id=>timers.delete(id),requestAnimationFrame:fn=>frames.push(fn)};
+ env.window=env;
+ const src=load('app.js').replace('}init();',`}
+current='pc';mode='king';view={x:0,y:0,scale:3,fit:1};
+download=()=>downloads.push('ok');draw=()=>{};toast=s=>log.push(s);
+floorImage=()=>null;currentPois=()=>[];objects=()=>[];scopeDescription=()=>'S1';
+window.probe={png,renderMap,retryMap,range,updateFloorRetry,
+ tile:(x,y)=>tile(MAPS.find(m=>m.id===current),x,y),move:x=>view.x=x,
+ snapshot:()=>JSON.stringify([view,project])};
+`);
+ Object.assign(env,{log,downloads});vm.runInNewContext(src,env,{filename:'app.js'});
+ const p=env.probe;
+ function flush(){
+   assert.equal(frames.length,1);frames.shift()();
+ }
+ function advance(ms){
+   now+=ms;
+   for(const [id,t] of [...timers])if(t.at<=now){timers.delete(id);t.fn()}
+ }
+ const initial=p.snapshot();
+ p.renderMap();assert.equal(requests.length,4);assert.equal(timers.size,1);
+ const failed=p.tile(1,1),untouched=p.tile(0,0),exporting=p.png();
+ for(let i=0;i<3;i++)requests[i].onload();
+ failed.image.onerror();flush();await exporting;
+ assert.equal(downloads.length,0);assert.match(log.at(-1),/底图不完整/);
+ assert(!retry.hidden);assert.match(retry.textContent,/缺 1 块/);assert.equal(timers.size,0);
+ const outside=p.tile(5,0);outside.image.onerror();
+ p.retryMap();flush();
+ assert.equal(requests.length,6);assert.equal(p.tile(0,0),untouched);
+ assert.equal(p.tile(5,0),outside);assert.notEqual(p.tile(1,1),failed);
+ assert.match(p.tile(1,1).image.src,/\.jpg\?retry=/);assert(!untouched.image.src.includes('?'));
+ p.tile(1,1).image.onload();flush();assert(retry.hidden);
+ await p.png();assert.equal(downloads.length,1);assert.equal(timers.size,0);
+ assert.equal(requests.length,6);assert.equal(p.snapshot(),initial);
+
+ // A tile just touching the right or bottom edge is not part of a PNG.
+ rect={width:768,height:768};
+ assert.equal(p.range(768,768).maxX,0);assert.equal(p.range(768,768).maxY,0);
+ p.move(-2*768);p.renderMap();assert.equal(requests.length,7);
+ const stalled=p.tile(2,0),late=stalled.image.onload,waiting=p.png();
+ env.document.hidden=true;advance(12000);await waiting;
+ assert.equal(downloads.length,1);assert.equal(frames.length,0);
+ env.document.hidden=false;listeners.forEach(fn=>fn());flush();
+ assert(!retry.hidden);assert.equal(timers.size,0);
+ await p.png();assert.equal(timers.size,0);assert.equal(downloads.length,1);
+ advance(60000);assert.equal(frames.length,0);assert.equal(requests.length,7);
+ p.retryMap();flush();assert.equal(requests.length,8);
+ late();assert.equal(frames.length,0);assert.equal((await stalled.promise).state,'error');
+ const next=p.tile(2,0);assert.equal(next.state,'loading');
+ const active=p.png();p.move(0);next.image.onload();flush();await active;
+ assert.match(log.at(-1),/视图已切换/);assert.equal(downloads.length,1);
+ await p.png();assert.equal(downloads.length,2);assert.equal(requests.length,8);
+ const floor={status:'loading'};p.updateFloorRetry(floor);p.updateFloorRetry(floor);
+ assert.equal(timers.size,1);advance(12000);assert(!el('#retryFloor').hidden);
+ floor.status='ready';p.updateFloorRetry(floor);assert(el('#retryFloor').hidden);
+ p.updateFloorRetry({status:'error'});assert(!el('#retryFloor').hidden);
+ p.updateFloorRetry(null);assert(el('#retryFloor').hidden);assert.equal(timers.size,0);
+});
+
 test('Late tiles settle without repainting old views or annotations',async()=>{
  const frames=[],loading=new Elem();
  loading.lastElementChild=new Elem();

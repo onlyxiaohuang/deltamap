@@ -56,6 +56,7 @@
       <div class="scene-hint"><span id="sceneNote"></span>
         <input id="floorOpacity" type="range" aria-label="室内图透明度" title="室内图透明度" min="0" max="100" value="90" hidden>
         <label id="sceneCommon" hidden><input type="checkbox" id="showCommon" checked>公共标注</label>
+        <button id="retryFloor" type="button" hidden>重试室内图</button>
         <button id="locateScene" hidden>定位</button>
       </div>
       <div id="indoorPanel" hidden>
@@ -125,6 +126,7 @@
   <main class="workspace"><div class="canvas-wrap" id="canvasWrap">
     <canvas id="mapCanvas"></canvas><canvas id="drawCanvas"></canvas><span id="focusSpot" hidden></span><button id="pickBanner" hidden>点地图指定任务位置　× 取消</button>
     <div class="loading-state" id="loadingState"><span class="spinner"></span><span>正在载入地图</span></div>
+    <button type="button" id="retryMap" hidden>重试缺图</button>
     <div class="tool-rail" id="toolRail" aria-label="绘图工具">
       <button class="tool-btn active" data-tool="hand" aria-label="选择与移动" title="选择与移动 (1) · 空格拖动地图"><i data-lucide="hand"></i></button><span class="rail-divider"></span>
       <button class="tool-btn" data-tool="pen" aria-label="画笔" title="画笔 (2)"><i data-lucide="pencil"></i></button>
