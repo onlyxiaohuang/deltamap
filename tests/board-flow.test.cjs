@@ -130,6 +130,28 @@ test('Board workflow across plans, stages, imports, undo and reload',async()=>{
   open.click();jump('hdz','attack');board.restore(0);
   assert.equal(board.objects().length,0,'opening the active main plan must preserve undo');
   assert.equal(board.project().lineup.text,'A队 红\nB队 蓝');
+  open.click();
+  names.value='A队 红\nB队 蓝\n替补 黄';names.oninput();get('#prepSave').click();
+  const sw=get('#prepSwap'),down=get('#prepSwapOut'),up=get('#prepSwapIn'),apply=get('#prepSwapApply');
+  function pickSwap(){
+    assert(!sw.hidden);sw.open=true;sw.ontoggle();down.value='红';up.value='黄';up.onchange();
+    assert(!apply.disabled);assert.match(get('#prepSwapImpact').textContent,/A队.*红.*黄/);
+  }
+  pickSwap();apply.click();
+  assert.equal(names.value,'A队 黄\nB队 蓝\n替补 红');
+  assert.equal(board.project().lineup.text,'A队 红\nB队 蓝\n替补 黄');
+  get('#prepDiscard').click();assert.equal(names.value,board.project().lineup.text);
+  pickSwap();apply.click();get('#prepSave').click();
+  assert.equal(board.project().lineup.text,'A队 黄\nB队 蓝\n替补 红');
+  if(w.DeltaMapAPI){
+    w.DeltaMapAPI.setReadOnly(true);board.refreshPrep();assert(sw.hidden);
+    w.DeltaMapAPI.setReadOnly(false);board.refreshPrep();
+    sw.open=true;sw.ontoggle();down.value='黄';up.value='红';up.onchange();
+    board.project().lineup.text='A队 绿\n替补 红';apply.click();
+    assert.equal(board.project().lineup.text,'A队 绿\n替补 红');
+    assert.equal(names.value,board.project().lineup.text);
+  }
+  get('#prepClose').click();
  }
  console.log('board smoke passed',w.DeltaMapAPI?'Pro':'Public');
 });

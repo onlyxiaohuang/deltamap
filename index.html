@@ -185,6 +185,15 @@
       <p>每行写队名和队员，空格或逗号分隔。教练、替补另起一行。名单跨方案共用，随战术文件分享。</p>
       <button type="button" id="prepSave" class="prep-primary">保存名单</button>
       <button type="button" id="prepDiscard" hidden>还原名单</button>
+      <details id="prepSwap" hidden>
+        <summary>替补换人</summary>
+        <div class="prep-send">
+          <select id="prepSwapOut" aria-label="下场首发"></select>
+          <select id="prepSwapIn" aria-label="上场替补"></select>
+        </div>
+        <p id="prepSwapImpact" role="status"></p>
+        <button type="button" id="prepSwapApply">替换到草稿</button>
+      </details>
     </section>
     <section>
       <strong id="prepSummary"></strong><ul id="prepIssues"></ul>

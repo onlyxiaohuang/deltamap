@@ -44,14 +44,21 @@
   const pointName=s=>String(s||'').trim().replace(/^据点\s*/,'').toUpperCase();
   // Format: team, then nicknames. Never silently truncate the list to 20.
   function roster(text=''){
-    const players=new Map(),squads=new Map(),bench=[],staff=[],issues=[];
+    const players=new Map(),squads=new Map(),bench=[],benchIds=new Set(),staff=[],issues=[];
     for(const row of text.split(/\r?\n/)){
       if(!row.trim())continue;
       const [team,...members]=row.trim().split(/[\s,，、:：;；]+/).filter(Boolean);
       const code=team&&teamKey(team);
       if(!code||!members.length){issues.push('缺少队名或成员 · '+row.trim().slice(0,30));continue}
       if(code==='教练'){staff.push(...members);continue}
-      if(code==='替补'){bench.push(...members);continue}
+      if(code==='替补'){
+        for(const member of members){
+          const id=member.toUpperCase();
+          if(benchIds.has(id))issues.push(member+' 重复列为替补');
+          else{benchIds.add(id);bench.push(member)}
+        }
+        continue;
+      }
       if(!squads.has(code))squads.set(code,{team,members:[]});
       for(const nick of members){
         const id=nick.toUpperCase();
@@ -62,12 +69,49 @@
         squads.get(code).members.push(nick);
       }
     }
-    for(const nick of new Set(bench))if(players.has(nick.toUpperCase()))issues.push(nick+' 同时列在首发和替补');
+    for(const nick of bench)if(players.has(nick.toUpperCase()))issues.push(nick+' 同时列在首发和替补');
     if(players.size>20)issues.push('首发超过 20 人，请调整 '+(players.size-20)+' 个位置');
     return {players,squads,bench,staff,issues};
   }
-  function checks({text='',cards=[],goals=[],stage=0,targets=[]}){
-    const team=roster(text),assigned=new Map(),areas=new Map(),warnings=[];
+  // Preserve formatting and never replace a matching nickname in a task, coach or team name.
+  function substitution(text,outgoing,incoming,project={},maps=[]){
+    const list=roster(text),team=list.players.get(outgoing.toUpperCase());
+    if(!team||!list.bench.includes(incoming))return {error:'请选择一名首发和一名替补。'};
+    if(list.issues.length)return {error:'请先解决名单中的重复、超员或缺项。'};
+    const groupId=teamKey(team),needle=outgoing.toUpperCase();
+    let starters=0,subs=0;
+    const result=text.replace(/[^\r\n]+/g,row=>{
+      let group;
+      return row.replace(/[^\s,，、:：;；]+/g,word=>{
+        if(group===undefined){group=teamKey(word);return word}
+        if(group==='替补'&&word===incoming){subs++;return outgoing}
+        if(group===groupId&&word===outgoing){starters++;return incoming}
+        return word;
+      });
+    });
+    if(starters!==1||subs!==1)return {error:'名单已变动，请重新选择。'};
+    const mentions=[],titles=new Map(maps.map(m=>[m.id,m.name]));
+    let count=0;
+    for(const [map,cards] of Object.entries(project.squads||{})){
+      if(!Array.isArray(cards))continue;
+      for(const c of cards){
+        if(!c||c.status==='done')continue;
+        const scope=c.scope||{};
+        if(teamKey(c.squad||'')===groupId)count++;
+        const field=['alias','role','task','signal','relief'].find(k=>
+          String(c[k]||'').toUpperCase().includes(needle));
+        if(!field)continue;
+        const line=String(c[field]),start=Math.max(0,line.toUpperCase().indexOf(needle)-20);
+        const excerpt=(start?'…':'')+line.slice(start,start+60)+(line.length>start+60?'…':'');
+        const mode={attack:'攻防',king:'胜者为王',occupy:'占领'}[scope.mode];
+        mentions.push([titles.get(map)||map,mode,label(scope.plan),scope.stage?'S'+scope.stage:'',
+          c.squad,c.objective,excerpt].filter(Boolean).join(' · '));
+      }
+    }
+    return {text:result,team,count,mentions};
+  }
+  function checks({text='',cards=[],goals=[],stage=0,targets=[]},team=roster(text)){
+    const assigned=new Map(),areas=new Map(),warnings=[];
     const add=(title,evidence,action,point)=>warnings.push({title,evidence,action,point:point?{x:point.x,y:point.y}:null});
     for(const issue of team.issues)add('核对首发名单',issue,'打开「备赛」调整队伍或替补。');
     for(const card of cards){
@@ -189,6 +233,48 @@
     const room=()=>window.DeltaReceipts?.room()||'';
     const historyKey=s=>JSON.stringify([room(),scopeKey(s)]);
     let pending=false,active=null,view=null,manual=null;
+    const swap=get('prepSwap'),out=get('prepSwapOut'),sub=get('prepSwapIn');
+    const apply=get('prepSwapApply'),impact=get('prepSwapImpact');
+    let swapText=null;
+    function previewSwap(){
+      if(!view||!swap.open||swap.hidden)return;
+      const edited=input.value;
+      const item=substitution(edited,out.value,sub.value,view.project,api.maps);
+      const stale=baseText!==view.text;
+      apply.disabled=stale||!api.editable()||!!item.error;
+      impact.textContent=stale?'房间名单已更新，请先还原核对。':item.error||
+        [item.team+' · '+out.value+' 下，'+sub.value+' 上。全项目涉及该队 '+item.count+' 张未完成任务卡。',
+          item.mentions.length?'以下 '+item.mentions.length+' 张任务卡可能仍写着原昵称，需手动核对。':'',
+          ...item.mentions,
+          '先替换草稿，点「保存名单」才会生效。'].filter(Boolean).join('\n');
+    }
+    function syncSwap(r){
+      swap.hidden=!api.editable()||!r.bench.length||!r.players.size;
+      if(swap.hidden||!swap.open)return;
+      if(swapText!==input.value){
+        swapText=input.value;
+        out.replaceChildren(new Option('下场首发',''));
+        sub.replaceChildren(new Option('上场替补',''));
+        for(const squad of r.squads.values())for(const nick of squad.members)
+          out.add(new Option(squad.team+' · '+nick,nick));
+        for(const nick of r.bench)sub.add(new Option(nick,nick));
+      }
+      previewSwap();
+    }
+    swap.ontoggle=()=>{if(swap.open&&view)syncSwap(roster(input.value))};
+    out.onchange=sub.onchange=previewSwap;
+    apply.onclick=()=>{
+      if(!api.editable()||!dlg.open||apply.disabled)return;
+      const current=api.state();
+      if(swapText!==input.value||current.text!==baseText||key(current)!==origin){
+        refresh();notice.textContent='名单或房间已变化，请重新核对。';return;
+      }
+      const item=substitution(input.value,out.value,sub.value,current.project,api.maps);
+      if(item.error){notice.textContent=item.error;return}
+      const pair=out.value+' → '+sub.value;
+      input.value=item.text;swap.open=false;swapText=null;input.oninput();
+      notice.textContent=item.team+' · '+pair+' 已写入草稿，保存名单后生效。';
+    };
     function showReceipts(){
       const client=window.DeltaReceipts;
       response.hidden=true;receiptButton.disabled=true;
@@ -214,6 +300,7 @@
     }
     function inspect(s=view){
       const r=roster(input.value);
+      syncSwap(r);
       get('prepTotal').textContent=r.players.size+' / 20 首发 · '+r.bench.length+' 替补 · '+r.staff.length+' 教练';
       const chosen=team.value,teams=teamBriefs(s,input.value,r),logKey=historyKey(s);
       const delta=copies.compare(logKey,teams),updates=[];
@@ -241,7 +328,7 @@
       preview.hidden=!item;
       preview.textContent=item?.text||'';
       showReceipts();
-      const warnings=checks({...s,text:input.value});
+      const warnings=checks({...s,text:input.value},r);
       const list=get('prepIssues');
       list.replaceChildren();
       for(const item of warnings){
@@ -290,7 +377,7 @@
         input.value=rosterDraft.text;baseText=rosterDraft.baseText;
         notice.textContent='已恢复本页未保存的名单草稿。';
       }
-      manual=null;backup.hidden=true;
+      manual=null;backup.hidden=true;swap.open=false;swapText=null;
       dlg.showModal();refresh();
     };
     get('prepClose').onclick=()=>dlg.close();
@@ -378,5 +465,5 @@
       copies=copyLog();rosterDraft=null;active=null;view=null;manual=null;
     }};
   }
-  window.Prep={hydrate,label,side,inPlan,duplicate,totals,roster,checks,brief,teamBriefs,scopeKey,copyLog,attach};
+  window.Prep={hydrate,label,side,inPlan,duplicate,totals,roster,substitution,checks,brief,teamBriefs,scopeKey,copyLog,attach};
 })();

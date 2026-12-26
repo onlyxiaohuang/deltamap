@@ -103,6 +103,24 @@ test('Last copied version is scoped, per squad and distinct from receipt state',
   for(let i=0;i<40;i++)log.remember('other'+i,first);
   assert.equal(log.compare(key,first).get('A'),'未复制');
 });
+test('Substitutions preserve separators and shared coaching duties, and flag written orders on any map',()=>{
+  const text='A队：小林， 老王\r\n  B队\tAlex\n教练 小林\n替补 小马、Lee';
+  const project={squads:{dc:[
+    {squad:'A队',task:'小林开车',scope:{plan:'attack',stage:1}},
+    {squad:'A小队',signal:'小林已到',status:'done'}],
+    hdz:[{squad:'B队',relief:'先看地图'.repeat(16)+'小林接替',scope:{mode:'king',plan:'defense',stage:3}}]}};
+  const initial=JSON.stringify(project);
+  const swap=P.substitution(text,'小林','Lee',project,[{id:'dc',name:'断层'},{id:'hdz',name:'风暴眼'}]);
+  assert.equal(swap.text,'A队：Lee， 老王\r\n  B队\tAlex\n教练 小林\n替补 小马、小林');
+  assert.equal(swap.count,1);assert.equal(swap.mentions.length,2);
+  assert.match(swap.mentions[1],/风暴眼.*胜者为王.*防守主案.*小林/);
+  assert.equal(JSON.stringify(project),initial);
+  assert.equal(P.roster(swap.text).players.size,3);
+  assert(P.substitution('A队 abc\n替补 DEF def','abc','DEF').error);
+  assert(P.substitution(text,'老王','不存在').error);
+  assert(P.substitution(text+'\nC队 alex','小林','Lee').error);
+  assert(P.substitution(text,'A队','小马').error);
+});
 test('HTML and launcher load the same offline scripts in dependency order',()=>{
   const html=read('index.html'),launcher=read(fs.existsSync(path.join(root,'launcher/Program.Pro.cs'))?'launcher/Program.Pro.cs':'launcher/Program.cs');
   for(const f of ['assets/prep.css','assets/prep.js','assets/veto.js','assets/veto.css']){
