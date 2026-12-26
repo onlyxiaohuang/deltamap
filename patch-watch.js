@@ -26,11 +26,34 @@
       });
     });
   }
+  function classify(head,detail,mode,context,weapon,part){
+    return part?'配件':weapon?'枪械':/燃烧弹|弹药|口径|独头弹/.test(head)?'弹药':mode==='king'&&/频率|轮换/.test(detail)?'模式':
+        /载具|坦克|直升机|鱼鹰|步战车|攻击艇/.test(head+detail)?'载具':
+        context||/区域|据点|事件|地图/.test(detail)?'地图':'其他';
+  }
   // Recognise mode boundaries, including unknown ones. Changed sections never inherit a previous scope.
   function parseAnnouncement(raw,weapons=names()){
-    let mode='',context='',subject='';
+    let mode='',context='',subject='',fixes=false;
     const rows=[];
     for(const line of raw.split(/\r\n?|\n/).map(s=>s.trim()).filter(Boolean)){
+      // Some notices put the mode inside one fix instead of a section heading.
+      // Treat only that bullet as scoped, and never inherit its mode on the next line.
+      if(/^(?:【|〖|\[)?问题修复与优化(?:】|〗|\])?\s*[:：]?$/.test(line)){
+        fixes=true;context=subject=mode='';continue;
+      }
+      if(fixes&&/^[●◆•]/.test(line)){
+        const fix=line.replace(/^[●◆•]\s*/,'').trim();
+        const explicit=fix.match(/^修复(?:了)?\s*(全面战场|胜者为王|攻防模式|占领模式)(?:中)?/);
+        if(!explicit||/烽火地带|黑潮爆破|移动端|手游|测试服|体验服/.test(fix))continue;
+        const body=fix.slice(explicit[0].length).replace(/^[\s:：、，-]+/,'').trim();
+        if(!body||/全面战场|胜者为王|攻防|占领模式/.test(body))continue;
+        const section=Object.keys(MODES).find(k=>MODES[k]===explicit[1].replace(/模式$/,''));
+        const title=body.replace(/的问题[。；;]?$/,'').slice(0,90)||body.slice(0,90);
+        const weapon=identify(title,weapons);
+        rows.push({mode:section,type:classify(title,fix,section,'',weapon,''),title,weapon,part:'',detail:fix.slice(0,520)});
+        continue;
+      }
+      fixes=false;
       const h=line.match(/^[【〖\[]([^】〗\]]+)[】〗\]]\s*[：:]?\s*$/)||
         line.match(/^(全模式|全面战场|胜者为王|占领|攻防|烽火地带|黑潮爆破|全平台|移动端|PC端)\s*[：:]?$/);
       if(h){
@@ -66,9 +89,7 @@
       const hasPart=/弹匣|枪托|枪管|枪口装置|握把|瞄具|护木|扳机|套件|消音器/;
       const partTerm=hasPart.test(subject)?subject:hasPart.test(term)&&term.length<=30&&/[：:]/.test(detail)?term:'';
       const part=partTerm.replace(/容量$/,'').trim();
-      const type=part?'配件':weapon?'枪械':/燃烧弹|弹药|口径/.test(head)?'弹药':mode==='king'&&/频率|轮换/.test(detail)?'模式':
-        /载具|坦克|直升机|鱼鹰|步战车|攻击艇/.test(head+detail)?'载具':
-        context||/区域|据点|事件|地图/.test(detail)?'地图':'其他';
+      const type=classify(head,detail,mode,context,weapon,part);
       const title=part&&tidy(part)!==tidy(head)?head+' · '+part:head;
       rows.push({mode,type,title:title.slice(0,90),weapon,part,detail:detail.slice(0,520)});
     }
@@ -191,7 +212,7 @@
     }catch{feedback('本地记录暂时无法读取。当前显示内置表，关闭前请导出备份。',true)}
     const inbox=node('div','pw-panel');inbox.hidden=true;
     const editor=node('section','pw-panel');editor.hidden=true;
-    editor.append(node('h3','','从分区公告提取变更'),node('p','pw-hint','粘贴带【全模式】【全面战场】等分区的原文。也可导入中文 RSS、TXT、追踪备份，或手动添加一条。确认前不会写入。'));
+    editor.append(node('h3','','从分区公告提取变更'),node('p','pw-hint','粘贴分区公告或「问题修复与优化」下标明模式的修复条目。也可导入中文 RSS、TXT、追踪备份，或手动添加一条。确认前不会写入。'));
     const date=node('input');date.type='date';date.value=chinaDate(Date.now());
     const sourceLabel=node('span','pw-hint','手动录入');
     const raw=node('textarea');raw.rows=5;raw.maxLength=80000;raw.placeholder='【全面战场】\n● M14 射手步枪\n○ 射程衰减倍率调整';raw.setAttribute('aria-label','公告原文');

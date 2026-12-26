@@ -31,6 +31,37 @@ test('scope boundaries keep unrelated balance notes out of the PC list',()=>{
   assert.equal(data[2].title,'天际港');
 });
 
+test('Single-mode fix bullets stand alone, including the December AP-20 repair',()=>{
+  const text=[
+    '【全面战场】','● M14 射手步枪：','问题修复与优化',
+    '● 处理了不相关的活动', '● 修复了全面战场 12Gauge 独头 AP-20 弹药无效的问题',
+    '● 修复了匹配超时的问题','● 修复了全面战场移动端准星的问题',
+    '● 修复了烽火地带弹药的问题','● 修复了占领模式中地图标记不显示的问题',
+    '● 修复了全面战场及胜者为王据点的问题','【未知分区】',
+    '● 修复了全面战场载具的问题','〖天际港-攻防〗','● 修复了 C3 滑索提前显示的问题',
+    '● 大事件后巡线鱼鹰出现时间调整为剩余 2 分钟','〖胜者为王〗','● 堑壕战轮换频率提高'
+  ].join('\n');
+  const rows=tracker.parseAnnouncement(text);
+  assert.deepEqual(Array.from(rows,r=>[r.mode,r.type]),[
+    ['mp','弹药'],['occupy','地图'],['attack','地图'],['attack','载具'],['king','模式']
+  ]);
+  assert.match(rows[0].title,/AP-20/);
+  assert.equal(rows[0].weapon,'');
+  assert.equal(rows[2].title,'天际港');
+  assert.equal(tracker.parseAnnouncement('【问题修复与优化】\n● 修复了胜者为王据点显示问题')[0].mode,'king');
+});
+test('Curated December fixes retain sources and keep event changes out of King vehicle data',()=>{
+  const ammo=notes.find(r=>r.title.includes('AP-20'));
+  assert.equal(ammo.date,'2026-12-17');
+  assert.equal(ammo.mode,'mp');assert.equal(ammo.type,'弹药');
+  assert.match(ammo.source,/2507950\/view\/670637001287925920/);
+  assert.equal(tracker.affected(ammo,[{weapon:'M14'}]).length,0);
+  const zip=notes.find(r=>r.title.includes('滑索'));
+  assert.equal(zip.mode,'attack');assert.equal(zip.date,'2026-12-10');
+  assert.match(zip.source,/2507950\/view\/672888073616360133/);
+  assert(!notes.some(r=>r.mode==='king'&&/滑索|巡线鱼鹰/.test(r.title)));
+  assert.equal(new Set(notes.map(tracker.key)).size,notes.length);
+});
 test('saved plans match the declared weapon and part, without prefix collisions',()=>{
   const changes=tracker.parseAnnouncement('【全面战场】\n● M700 狙击步枪：\n○ 改动\n● M14 射手步枪：\n○ 改动');
   assert.equal(changes[0].weapon,'M700');
