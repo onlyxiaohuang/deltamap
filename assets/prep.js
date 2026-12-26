@@ -332,7 +332,8 @@
       const map=api.maps.find(m=>m.id===s.id).name;
       get('prepRoundTitle').textContent=valid?
         map+' · '+label(s.plan)+'。记录只存本机，不改禁选。'+
-          (window.DeltaReceipts?.room()?'换边将切换房间画板。':'换边只切画板，不会自动记局。'):
+          (window.DeltaReceipts?.room()?'换边将切换房间画板。':'换边不会自动记局。')+
+          '记局或在此换边会清除本页本图的胜者为王载具计时。':
         '请选择胜者为王的进攻或防守方案后再记局。已有记录可复制。';
       const counts=valid?totals(s.project,s.id,'king',target):[];
       flip.textContent=valid?'换到'+label(target)+(counts.some(Boolean)?' · '+counts[2]+' 张任务卡':' · 空方案'):'换边';
@@ -363,6 +364,7 @@
       const row=roundEntry(view(),outcome.value,note.value);
       if(!row){msg.textContent='请选择我方本局结果。';return}
       if(!save([...rows,row]))return;
+      api.finishRound(row.id);
       backup=null;resetDraft();render('已记录第 '+rows.length+' 局。');
       list.scrollTop=list.scrollHeight;
     };
@@ -372,7 +374,7 @@
       if(outcome.value||note.value.trim()){msg.textContent='请先记本局，或清空结果和复盘后换边。';return}
       const s=api.state();
       if(s.mode!=='king'||s.id!==view().id||s.plan!==view().plan||!side(s.plan))return;
-      close();api.choose(side(s.plan)==='attack'?'defense':'attack');
+      api.finishRound(s.id);close();api.choose(side(s.plan)==='attack'?'defense':'attack');
     };
     undo.onclick=()=>{
       if(!rows.length||!save(rows.slice(0,-1)))return;

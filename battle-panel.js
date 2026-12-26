@@ -26,7 +26,7 @@
   function attach(api){
     const ledger=$('#vehicleRows'),plan=$('#planRows'),scope=$('#pointFilter');
     const side=$('#vehicleSide'),role=$('#planSide'),enemy=$('#enemyColor');
-    const running=new Map();
+    const timers=new Map();
     const panel=$('#mapPanel');
     let timerWake=null;
     const compare=$('#referenceSwitch');
@@ -43,23 +43,27 @@
       stopTimerUpdates();
       if(document.hidden||panel.inert||$('.side-tabs .active')?.dataset.panelTab!=='vehicles')return;
       const now=Date.now();
-      for(const [key,end] of running)if(end<=now)running.delete(key);
+      for(const [key,t] of timers)if(t.end<=now&&!t.review)timers.delete(key);
       let delay=Infinity;
       for(const b of ledger.querySelectorAll('[data-timer]')){
-        const end=running.get(b.dataset.timer);
-        if(!!end!==b.classList.contains('running')){
-          b.classList.toggle('running',!!end);
-          b.title=end?'点击停止本地计时':'点击开始本地冷却计时';
+        const t=timers.get(b.dataset.timer);
+        const seconds=t?Math.max(0,Math.ceil((t.end-now)/1000)):0;
+        const status=seconds?'running':t?'review':'idle';
+        if(b.dataset.status!==status){
+          b.dataset.status=status;
+          b.classList.toggle('running',status==='running');
+          b.classList.toggle('review',status==='review');
+          b.title=seconds?'点击取消本地计时':t?
+            '参考时间已到，请核对部署菜单、剩余次数和审批。点击仅清除提醒。':b.dataset.hint;
         }
-        const seconds=end?Math.ceil((end-now)/1000):0;
-        const caption=end?'余 '+seconds+' 秒':b.dataset.caption;
+        const caption=seconds?'余 '+seconds+' 秒':t?'到时待核 ×':b.dataset.caption;
         if(b.textContent!==caption)b.textContent=caption;
-        if(end)delay=Math.min(delay,end-now-(seconds-1)*1000);
+        if(seconds)delay=Math.min(delay,t.end-now-(seconds-1)*1000);
       }
       // Group staggered countdowns within the previous 500 ms refresh tolerance.
       if(Number.isFinite(delay))timerWake=setTimeout(refreshTimers,Math.max(500,delay));
     }
-    function rowView(r,key,mode){
+    function rowView(r,key,mode,id){
       const unit=api.unitFor(r.icon);
       const card=node('article','vehicle-row');
       const thumb=node('div','vehicle-thumb');
@@ -90,11 +94,12 @@
       if(r.kind==='event')actions.append(node('span','vehicle-missing','系统事件'));
       else if(known(r)&&r.kind!=='disable'){
         const timer=button(cdText(r),'timer-btn',()=>{
-          if(running.get(key)>Date.now())running.delete(key);
-          else running.set(key,Date.now()+r.cd*1000);
+          const now=Date.now(),current=timers.get(key);
+          if(current&&(current.review||current.end>now))timers.delete(key);
+          else timers.set(key,{end:now+r.cd*1000,review:mode==='king',id});
           refreshTimers();
         });
-        timer.title=mode==='king'?'点击手动计时。申请和审批耗时请分开记录。':'点击开始本地冷却计时';
+        timer.dataset.hint=timer.title=mode==='king'?'点击手动计时。申请和审批耗时请分开记录。':'点击开始本地冷却计时';
         timer.dataset.timer=key;timer.dataset.caption=cdText(r);actions.append(timer);
       }else if(r.kind!=='disable')actions.append(node('span','vehicle-missing','冷却待核'));
       const points=(r.points||[]).filter(p=>p&&(!side.value||!p.side||p.side===side.value||p.side==='both'||p.side==='objective'||p.side==='unknown'));
@@ -176,7 +181,7 @@
           if(group.length===0)area.append(node('div','empty-side',mode==='king'?'本方专属部署待核':'未列出专属载具'));
           for(const r of group){
             const rowKey=[id,mode,s.reference,s.event,g.index,g.rows.indexOf(r)].join('-');
-            area.append(rowView(r,rowKey,mode));any=true;
+            area.append(rowView(r,rowKey,mode,id));any=true;
           }
         }
         if(!any)area.append(node('p','panel-notice',!g.rows.length?'当前资料未列出载具，实际部署以局内为准。':objective&&mode==='occupy'?'没有明确关联此据点的记录。选择全部据点可看基地与共用载具。':'没有更多可核实记录。'));
@@ -301,7 +306,15 @@
     $('#reviewPlan').onclick=()=>{api.commit();lastPlan='';render(true);plan.scrollTop=0};
     document.addEventListener('visibilitychange',refreshTimers);
     new MutationObserver(refreshTimers).observe(panel,{attributes:true,attributeFilter:['inert']});
-    return {queue,render};
+    // Recording or flipping ends this local King round, not unrelated drills.
+    function resetTimers(kingMap){
+      if(!timers.size)return;
+      if(kingMap){
+        for(const [key,t] of timers)if(t.review&&t.id===kingMap)timers.delete(key);
+      }else timers.clear();
+      refreshTimers();
+    }
+    return {queue,render,resetTimers};
   }
   window.BattlePanel={attach};
 })();

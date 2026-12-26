@@ -64,6 +64,7 @@ function fixture({id='pc',mode='attack',empty=false}={}){
     collapse(value){get('#mapPanel').inert=value;onInert()},
     buttons:()=>get('#vehicleRows').querySelectorAll('[data-timer]'),
     labels:()=>messages(get('#vehicleRows')),
+    reset:map=>panel.resetTimers(map),
     pending:()=>scheduled.size,
     advance(ms){
       const until=now+ms;
@@ -160,4 +161,50 @@ test('Vehicle hints distinguish deployment uncertainty from a confirmed absence'
   const occupy=fixture({id:'hdz',mode:'occupy'});
   occupy.tab('vehicles');
   assert.doesNotMatch(occupy.labels(),/LAV-AA.*待核/);
+});
+
+test('King timers expire to a manual review with no wake-ups, even across filters and hidden tabs',()=>{
+  const f=fixture({mode:'king'});
+  f.tab('vehicles');
+  const [a,b]=f.buttons();
+  a.onclick();b.onclick();
+  f.advance(3000);
+  assert.equal(a.textContent,'到时待核 ×');
+  assert(a.classList.contains('review'));
+  assert(!a.classList.contains('running'));
+  assert.match(a.title,/次数和审批/);
+  assert.equal(f.pending(),1);
+  f.filter('attack');assert.equal(f.pending(),0);
+  f.hide(true);f.advance(30000);f.hide(false);
+  f.filter('defense');
+  const [def]=f.buttons();
+  assert.equal(def.textContent,'到时待核 ×');
+  assert.equal(f.pending(),0);
+  def.onclick();
+  assert.equal(def.textContent,'5 秒');assert.match(def.title,/申请/);
+  assert.equal(f.pending(),0);
+  def.onclick();assert.equal(f.pending(),1);
+  def.onclick();assert.equal(f.pending(),0);
+  f.filter('');
+  assert.equal(f.buttons()[0].textContent,'到时待核 ×');
+  f.buttons()[1].onclick();
+  f.reset();
+  assert.equal(f.pending(),0);
+  assert.equal(f.buttons()[0].textContent,'3 秒');
+  assert.equal(f.buttons()[1].textContent,'5 秒');
+});
+
+test('Finishing a King round leaves drills on other maps or in other modes alone',()=>{
+  for(const mode of ['king','attack','occupy']){
+    const f=fixture({id:'pc',mode});
+    f.tab('vehicles');
+    const [a]=f.buttons();
+    a.onclick();
+    f.reset('dc');
+    assert.equal(f.pending(),1);
+    f.advance(1000);assert.equal(a.textContent,'余 2 秒');
+    f.reset('pc');
+    assert.equal(f.pending(),mode==='king'?0:1);
+    assert.equal(a.textContent,mode==='king'?'3 秒':'余 2 秒');
+  }
 });

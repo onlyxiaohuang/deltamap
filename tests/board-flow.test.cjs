@@ -40,7 +40,7 @@ for(const f of ['assets/data/king-maps','assets/data/attack-reference','vehicle-
  vm.runInContext(load(f+'.js'),w,{filename:f});
 }
 function start(){
- const src=load('app.js').replace('}init();','}init();window.testBoard={switchMode,setStage,add,restore,selectScene,objects,sceneCards,importFile,save,scopeDescription,currentPlan,refreshPrep:()=>prepPanel.refresh(),undoData:()=>JSON.parse(history[hIndex]),project:()=>project};');
+ const src=load('app.js').replace('}init();','}init();window.testBoard={switchMode,setStage,add,restore,selectScene,objects,sceneCards,importFile,save,scopeDescription,currentPlan,refreshPrep:()=>prepPanel.refresh(),timerPanel:battlePanel,undoData:()=>JSON.parse(history[hIndex]),project:()=>project};');
  vm.runInContext(src,w,{filename:'app.js'});return w.testBoard;
 }
 get('#showCommon').checked=true;get('#planSide').value='attack';
@@ -230,7 +230,9 @@ test('Board workflow across plans, stages, imports, undo and reload',async()=>{
   const result=get('#prepOutcome'),note=get('#prepNote'),log=get('#prepRoundList');
   const roundKey='deltamap-rounds-v1',vetoKey='deltamap-veto-v1';
   db.set(vetoKey,'{"rows":[]}');
-  const beforeLog=JSON.stringify(board.project());
+  const beforeLog=JSON.stringify(board.project()),finished=[];
+  const clearTimers=board.timerPanel.resetTimers;
+  board.timerPanel.resetTimers=id=>{finished.push(id);clearTimers(id)};
   rounds.open=true;rounds.ontoggle();
   assert.match(flip.textContent,/防守主案.*空方案/);
   record.click();assert(!db.has(roundKey));
@@ -238,6 +240,7 @@ test('Board workflow across plans, stages, imports, undo and reload',async()=>{
   flip.click();assert.equal(board.currentPlan(),'attack','draft must not be discarded');
   record.click();record.click();
   assert.equal(JSON.parse(db.get(roundKey)).length,1,'double click cannot repeat a result');
+  assert.deepEqual(finished,['hdz'],'only successful record ends local timers');
   assert.match(log.textContent,/风暴眼.*进攻主案.*胜.*守 B2/);
   assert.equal(JSON.stringify(board.project()),beforeLog);
   assert.equal(db.get(vetoKey),'{"rows":[]}');
@@ -261,6 +264,8 @@ test('Board workflow across plans, stages, imports, undo and reload',async()=>{
   get('#prepUndoRound').click();assert.equal(JSON.parse(db.get(roundKey)).length,1);
   db.set(roundKey,saved);result.value='draw';record.click();
   assert.equal(db.get(roundKey),saved,'other window wins a conflicting write');
+  assert.deepEqual(finished,['hdz','hdz','hdz'],'two records and one explicit side flip');
+  board.timerPanel.resetTimers=clearTimers;
   assert.match(get('#prepRoundMessage').textContent,/其他页面/);
   db.set(roundKey,'broken');rounds.ontoggle();
   assert(record.disabled);assert.equal(db.get(roundKey),'broken');

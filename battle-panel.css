@@ -50,6 +50,7 @@
 .vehicle-actions{grid-column:1/-1;min-height:23px}
 .vehicle-source,.vehicle-missing{font-size:10.5px;color:#9da996}
 .vehicle-actions .timer-btn,#reviewPlan,.vehicle-actions .place-btn{padding:2px 7px;background:#29351e;color:#dcf597;border:1px solid #435833;border-radius:4px;white-space:nowrap}
+.vehicle-actions .timer-btn.review{color:#ffda8f;border-color:#986735;background:#382a17}
 .vehicle-actions .timer-btn.running{color:#ffc786;border-color:#795332;background:#342818}
 .vehicle-actions .place-btn{font-size:15px;padding:0 5px;margin-left:auto}
 .vehicle-actions .locate-btn{margin-left:auto;color:#dce4d6;min-width:29px}
