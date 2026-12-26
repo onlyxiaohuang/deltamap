@@ -21,6 +21,20 @@
     out.point=validPoint(card.point);
     return out;
   }
+  // Only an explicit @recipient or a single legacy letter team can address a brief.
+  // Words elsewhere may be examples, negatives or alternatives. Leave them alone.
+  function handoff(card){
+    const value=typeof card.relief==='string'?card.relief.trim():'';
+    if(!value||!card.squad||card.status==='done')return null;
+    const match=value.match(/^[@＠]([a-z0-9_-]{1,12}|[\p{L}\p{N}_-]{1,14}?(?:小队|队))(?:[\s,，:：]+(.*))?$/iu)
+      ||value.match(/^([a-z]\s*(?:小队|队))$/i);
+    if(!match||/[＠@]/.test(match[2]||''))return null;
+    const id=teamKey(match[1]);
+    if(!id||id==='替补'||id==='教练')return null;
+    const owner=teamKey(card.squad);
+    if(!owner)return null;
+    return {id,owner,note:match[2]?.trim()||''};
+  }
   function order(card) {
     const c=normalize(card);
     const callsign=[c.squad,c.alias].filter(Boolean).join(' · ');
@@ -254,9 +268,19 @@
       }
       if(goals.length)form.append(chips);
       updatePoint();
+      const relief=putField('接替安排','relief','例 @C队 到位后接防');
+      const recipient=el('span','sq-note');
+      recipient.setAttribute('aria-live','polite');
+      const preview=()=>{
+        const link=handoff(d);
+        recipient.textContent=d.status==='done'?'已完成的任务不列入简报。':link?(link.owner===link.id?'请核对，接替队与原队相同。':'交接信息也会列入 '+link.id+' 队简报。'):
+          d.relief.trim()?'仅保留原文。指定接替队可写 @C队 加空格和说明。':'用 @C队 指定一队，后面可加空格和说明。';
+      };
+      preview();
+      relief.addEventListener('input',preview);line.addEventListener('input',preview);
       form.append(coords,putField('具体任务','task','例 先到 B1 留守，等待二队报点',true,true),
         putField('转点口令','signal','例 听到“到位”后转向 B2'),
-        putField('接替安排','relief','例 C 队接防后再转点'));
+        relief,recipient);
       const warning=el('div','sq-conflict');warning.hidden=true;warning.setAttribute('role','alert');
       const foot=el('div','sq-bottom'),save=el('button','sq-primary',draft.id?'保存修改':'创建任务');
       save.type='submit';
@@ -311,5 +335,5 @@
     render();
     return {render,reset};
   }
-  window.Squads=Object.freeze({attach,normalize,assignments,order,nextTeam,scopeOf});
+  window.Squads=Object.freeze({attach,normalize,assignments,order,nextTeam,scopeOf,handoff});
 })();

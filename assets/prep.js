@@ -97,7 +97,7 @@
       for(const c of cards){
         if(!c||c.status==='done')continue;
         const scope=c.scope||{};
-        if(teamKey(c.squad||'')===groupId)count++;
+        if(teamKey(c.squad||'')===groupId||Squads.handoff(c)?.id===groupId)count++;
         const field=['alias','role','task','signal','relief'].find(k=>
           String(c[k]||'').toUpperCase().includes(needle));
         if(!field)continue;
@@ -111,7 +111,7 @@
     return {text:result,team,count,mentions};
   }
   function checks({text='',cards=[],goals=[],stage=0,targets=[]},team=roster(text)){
-    const assigned=new Map(),areas=new Map(),warnings=[];
+    const assigned=new Map(),areas=new Map(),incoming=new Map(),warnings=[];
     const add=(title,evidence,action,point)=>warnings.push({title,evidence,action,point:point?{x:point.x,y:point.y}:null});
     for(const issue of team.issues)add('核对首发名单',issue,'打开「备赛」调整队伍或替补。');
     for(const card of cards){
@@ -126,9 +126,27 @@
         assigned.get(key).add(area);
         areas.set(area,true);
       }
+      const link=Squads.handoff(card);
+      if(link){
+        const id=link.id,who=id+'队',where=area?' 在 '+area:'';
+        if(link.owner===id){
+          add('核对接替小队',card.squad+where+' 指定自己接替，请核对。','检查接替安排。',card.point);
+        }else{
+          if(team.squads.size&&!team.squads.get(id)?.members.length)
+            add('接替队缺少首发队员',card.squad+where+' 交给 '+who+'，首发名单中没有该队。','核对接替代号。',card.point);
+          if(!card.signal?.trim()||!area)
+            add('核对交接条件',card.squad+' 交给 '+who+'，请补齐地点和转点口令。','在原队任务中填写。',card.point);
+          if(!incoming.has(id))incoming.set(id,new Set());
+          if(area)incoming.get(id).add(area);
+        }
+      }else if(/^[@＠]/.test(card.relief?.trim()||'')){
+        add('接替队未识别',card.squad+' 的接替安排未分发，请用 @C队 加空格和说明，只指定一队。','核对队名和格式。',card.point);
+      }
       if(card.signal&&!card.relief&&/留守|驻守|接防|守点/.test(card.role+' '+card.task))
         add('确认离点后谁接替',card.squad+' 有转点信号，未填写接替安排。','在任务卡补接替队，主动放点可写明放弃。',card.point);
     }
+    for(const [id,points] of incoming)if(points.size>1)
+      add('核对多处接替',id+' 队同时负责接替 '+[...points].join('、')+'，请核对先后顺序。','确认触发条件或改派。');
     if(stage){
       for(const [key,locations] of assigned)if(locations.size>1)
         add('确认同队的任务顺序',key+' 队同时列在 '+[...locations].join('、')+'。','如果需要依次执行，请写清转点口令和时间。');
@@ -141,16 +159,23 @@
     return warnings;
   }
   function brief(context,text,only=''){
-    const list=roster(text),lines=[context.title+(only?' · '+only+'队简报':' · 首发 '+list.players.size+'/20')];
-    for(const [id,{team,members}] of list.squads){
-      if((!only||id===only)&&members.length)lines.push(team+' · '+members.join('、'));
+    const list=roster(text);
+    if(only)return teamBriefs(context,text,list).get(only)?.text||
+      context.title+' · '+only+'队简报\n当前范围没有未完成任务';
+    const lines=[context.title+' · 首发 '+list.players.size+'/20'];
+    for(const {team,members} of list.squads.values()){
+      if(members.length)lines.push(team+' · '+members.join('、'));
     }
-    if(!only&&list.bench.length)lines.push('替补 · '+list.bench.join('、'));
-    if(!only&&list.staff.length)lines.push('教练 · '+list.staff.join('、'));
-    const cards=context.cards.filter(c=>c.status!=='done'&&(!only||teamKey(c.squad||'')===only));
+    if(list.bench.length)lines.push('替补 · '+list.bench.join('、'));
+    if(list.staff.length)lines.push('教练 · '+list.staff.join('、'));
+    const cards=context.cards.filter(c=>c.status!=='done');
     for(const c of cards)lines.push('• '+Squads.order(c));
     if(!cards.length)lines.push('当前范围没有未完成任务');
     return lines.join('\n');
+  }
+  function handoffLine(c,link){
+    return ['接替 '+c.squad,c.objective||'地点待确认',
+      c.signal?'原队转点口令 '+c.signal:'转点口令待确认',link.note].filter(Boolean).join('，');
   }
   // A small in-memory comparison log. Never export clipboard history with a tactic.
   function scopeKey(s){
@@ -168,12 +193,21 @@
   }
   function teamBriefs(s,text,r=roster(text)){
     const teams=new Map();
-    for(const [id,item] of r.squads)teams.set(id,{name:item.team,people:item.members.join('、'),orders:[]});
+    function ensure(id,name){
+      if(!teams.has(id))teams.set(id,{name,people:'',orders:[],incoming:[]});
+      return teams.get(id);
+    }
+    for(const [id,item] of r.squads)ensure(id,item.team).people=item.members.join('、');
     for(const c of s.cards){
       const id=teamKey(c.squad||'');
       if(!id||c.status==='done')continue;
-      if(!teams.has(id))teams.set(id,{name:c.squad,people:'',orders:[]});
-      teams.get(id).orders.push(Squads.order(c));
+      ensure(id,c.squad).orders.push(Squads.order(c));
+      const link=Squads.handoff(c);
+      if(link&&link.id!==id){
+        const t=ensure(link.id,link.id+'队');
+        t.orders.push(handoffLine(c,link));
+        t.incoming.push(c.id||id+' '+pointName(c.objective));
+      }
     }
     for(const [id,t] of teams){
       const lines=[s.title+' · '+id+'队简报'];
@@ -193,7 +227,7 @@
       const data=only?new Map(saved.get(key)):new Map();
       for(const [id,t] of teams){
         if(only&&id!==only)continue;
-        data.set(id,{members:t.members,tasks:t.tasks});
+        data.set(id,{members:t.members,tasks:t.tasks,incoming:t.incoming});
       }
       saved.delete(key);saved.set(key,data);
       if(saved.size>40)saved.delete(saved.keys().next().value);
@@ -212,7 +246,17 @@
       for(const id of data?.keys()||[])if(!teams.has(id))changes.set(id,'移除');
       return changes;
     }
-    return {remember,compare};
+    // Report reassignments only against orders actually copied in this scope.
+    function withdrawn(key,teams){
+      const ids=[];
+      for(const [id,prev] of saved.get(key)||[]){
+        if(!prev.incoming?.length)continue;
+        const now=new Set(teams.get(id)?.incoming);
+        if(prev.incoming.some(card=>!now.has(card)))ids.push(id);
+      }
+      return ids;
+    }
+    return {remember,compare,withdrawn};
   }
   const outcomes={win:'胜',loss:'负',draw:'平',pending:'待定'};
   const matchKey='deltamap-rounds-v1';
@@ -437,6 +481,7 @@
         team.add(new Option(t.name+' · '+(!status?'已复制':status==='未复制'?status:status+'有变'),id));
       }
       for(const [id,status] of delta)if(status==='移除')updates.push(id+'队已移除');
+      for(const id of copies.withdrawn(logKey,teams))updates.push(id+' 队有接替任务已撤下，请通知该队');
       if(chosen&&!teams.has(chosen))team.add(new Option(chosen+' · 请重选',chosen));
       team.value=chosen;
       const missing=!!chosen&&!teams.has(chosen);

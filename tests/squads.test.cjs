@@ -50,6 +50,51 @@ test('briefing contains only populated fields and retains the caller and handoff
   assert.equal(order({squad:'A',role:'支援',task:'接防'}),'A，支援，接防');
 });
 
+test('Handoff addresses are explicit, optional and backward compatible',()=>{
+  const route=relief=>browser.window.Squads.handoff({squad:'A队',relief});
+  for(const value of ['C队','c 小队','@C队','＠c小队','@c'])assert.equal(route(value).id,'C');
+  assert.deepEqual(plain(route('@机动队：先到门口')),{id:'机动',owner:'A',note:'先到门口'});
+  for(const value of [null,3,'C队不用来','等 C 队信号','@C队、D队','@C队 @D队','@教练','@替补队','自行撤离','@C队不用来','C或D队']){
+    assert.equal(route(value),null,String(value));
+  }
+  assert.equal(browser.window.Squads.handoff({squad:'A队',relief:'C队',status:'done'}),null);
+});
+
+test('Task editor previews the intended team and keeps handoff notes in the existing field',()=>{
+  const walk=node=>[node,...(node.children||[]).flatMap(walk)];
+  class El{
+    constructor(tag){this.tag=tag;this.children=[];this.listeners={};this.style={setProperty(){}};this.dataset={}}
+    setAttribute(k,v){this[k]=v}
+    append(...args){this.children.push(...args)}
+    add(item){this.append(item)}
+    replaceChildren(...args){this.children=args}
+    querySelectorAll(tag){return walk(this).filter(n=>n.tag===tag)}
+    querySelector(tag){return this.querySelectorAll(tag)[0]}
+    addEventListener(k,fn){this.listeners[k]=fn}
+  }
+  const root=new El('div'),state={id:'pc',mode:'king',stage:2,editable:true,goals:[],cards:[]};
+  const vmEnv={document:{createElement:tag=>new El(tag),createDocumentFragment:()=>new El("fragment")},window:{},Option:class{},
+    FormData:class{constructor(form){return walk(form).filter(n=>n.name).map(n=>[n.name,n.value])}}};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'..','squads.js'),'utf8'),vmEnv);
+  vmEnv.window.Squads.attach(root,{state:()=>state,put:card=>state.cards.push(card)});
+  const find=s=>walk(root).find(n=>n.name===s||n.textContent===s);
+  find('新建空白任务').onclick();
+  const input=(key,value)=>{
+    const field=find(key);field.value=value;field.oninput();
+    for(const n of walk(root))if(n.listeners?.input&&n!==field&&walk(n).includes(field))n.listeners.input();
+  };
+  const hint=()=>walk(root).find(n=>n['aria-live']==='polite').textContent;
+  input('objective','B1');input('task','守点');input('relief','C队不用来');
+  assert.match(hint(),/仅保留原文/);
+  input('relief','@C队 到位后守楼梯');assert.match(hint(),/C 队简报/);
+  input('squad','C队');assert.match(hint(),/与原队相同/);
+  input('squad','A队');assert.match(hint(),/C 队简报/);
+  root.querySelector('form').onsubmit({preventDefault(){}});
+  assert.equal(state.cards.length,1);
+  assert.equal(state.cards[0].relief,'@C队 到位后守楼梯');
+  assert.equal(state.cards[0].squad,'A队');
+});
+
 test('suggested callsign uses the first free letter and cycles team colours',()=>{
   assert.equal(nextTeam([]).squad,'A队');
   assert.equal(nextTeam([{squad:'a小队'},{squad:'C队'}]).squad,'B队');

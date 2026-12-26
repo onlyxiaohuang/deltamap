@@ -118,6 +118,23 @@ test('Board workflow across plans, stages, imports, undo and reload',async()=>{
   await copy.onclick();assert.equal(receipts.size,0);ack.click();assert.equal(receipts.size,1);
   team.onchange();assert.match(get('#prepReceived').textContent,/甲/);
   a.signal='信号2';team.onchange();assert(!get('#prepReceived').textContent.includes('甲'));
+  // The receiver can copy and acknowledge a handoff without a separate task card.
+  a.objective='B1';a.relief='@E队 顶北门';board.refreshPrep();
+  team.value='E';team.onchange();assert(!ack.disabled);
+  assert.match(get('#prepPreview').textContent,/接替 A队.*B1.*信号2.*顶北门/);
+  await copy.onclick();
+  assert.equal(clip,get('#prepPreview').textContent);
+  assert(!clip.includes('守B1')&&!clip.includes('楼梯接防'));
+  ack.click();team.onchange();assert.match(get('#prepReceived').textContent,/甲/);
+  a.signal='再等一下';board.refreshPrep();
+  assert(!get('#prepReceived').textContent.includes('甲'));
+  assert.match(changes.textContent,/E队改了口令/);
+  a.relief='@B队 顶北门';board.refreshPrep();
+  assert.match(changes.textContent,/E 队有接替任务已撤下/);
+  assert(copy.disabled&&ack.disabled);
+  team.value='B';team.onchange();
+  assert.match(get('#prepPreview').textContent,/顶北门/);
+  assert.match(get('#prepPreview').textContent,/楼梯接防/);
   w.DeltaReceipts.canSend=()=>false;team.onchange();assert(ack.hidden&&ack.disabled);
   let jump;
   w.Veto.attach=(root,api)=>{jump=api.open};
