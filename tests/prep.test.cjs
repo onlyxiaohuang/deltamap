@@ -211,3 +211,35 @@ test('Issue map links use live card positions or an unambiguous objective in the
   assert.match(route.title,/待分配/);assert.equal(route.point,null);
   assert(P.checks({text:'A队 小王\nB队 小王'})[0].editRoster);
 });
+
+test('Round review keeps the original scope without copying names or drawings, even beside legacy results',()=>{
+  const maps=[{id:'pc',name:'攀升'}];
+  const at={stage:5,floor:'ascent-d2-interior',event:'after',shared:false,viewLabel:'S5 · 尖塔坍塌后 · D2 · 仅当前层'};
+  const row=P.roundEntry({mode:'king',id:'pc',plan:'defenseAlt',...at,
+    text:'A队 不分享',project:{drawings:{pc:['private']}}},'loss','06:32 回到 D2');
+  const legacy={id:'pc',plan:'attack',result:'win',note:''};
+  const stored=JSON.stringify([legacy,row]);
+  assert(!stored.includes('不分享')&&!stored.includes('private'));
+  const rows=P.readRounds(stored,maps);
+  assert(!Object.hasOwn(rows[0],'at'));
+  assert.deepEqual({...rows[1].at},at);
+  assert.match(P.formatRounds(rows,maps),/第2局 · 攀升 · 防守备选 · 负 · 记局视图 S5.*尖塔坍塌后.*06:32 回到 D2/);
+  for(const invalid of [null,{stage:-1},{stage:2.5},{stage:Infinity},{event:'none'},{floor:'../x'},{shared:0},{viewLabel:'多行\n文本'}]){
+    const json=JSON.stringify([{...row,at:invalid&&{...at,...invalid}}]);
+    assert.throws(()=>P.readRounds(json,maps));
+  }
+});
+
+test('All-stage briefings show each order phase, including a receiving squad and a shared card',()=>{
+  const order={squad:'A队',task:'守桥',objective:'B1',relief:'@C队 北门',signal:'见烟',scope:{stage:2}};
+  const team='A队 红\nC队 蓝';
+  const s={title:'断层 · 全部阶段',stage:0,cards:[{squad:'C队',task:'待命'},order]};
+  assert.match(P.brief(s,team),/\[S2\] A队/);
+  assert.match(P.brief(s,team,'A'),/\[S2\] A队/);
+  const before=P.teamBriefs(s,team).get('C');
+  assert.match(before.text,/\[S2\] 接替 A队/);
+  assert(!before.text.includes('[S0]'));
+  order.scope.stage=3;
+  assert.notEqual(P.teamBriefs(s,team).get('C').version,before.version);
+  assert(!P.brief({...s,stage:3},team,'C').includes('[S3]'));
+});

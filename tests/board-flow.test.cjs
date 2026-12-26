@@ -286,6 +286,78 @@ test('Board workflow across plans, stages, imports, undo and reload',async()=>{
   assert.equal(db.get(vetoKey),'{"rows":[]}');
   get('#prepClose').click();
  }
+ {
+  // Review a previously saved event after changing stages, maps and sides.
+  const key='deltamap-rounds-v1',open=get('#prepOpen'),rounds=get('#prepRounds');
+  const result=get('#prepOutcome'),note=get('#prepNote'),record=get('#prepRecord');
+  const picker=get('#prepReviewPick'),review=get('#prepReviewOpen'),msg=get('#prepRoundMessage');
+  const legacy={id:'hdz',plan:'attack',result:'win',note:''};
+  db.set(key,JSON.stringify([legacy]));
+  const roomEvents=[];
+  w.addEventListener=(type,fn)=>{if(type==='deltamap:receipts')roomEvents.push(fn)};
+  board=start();board.switchMode('king');
+  let jump;w.Veto.attach=(root,api)=>{jump=api.open};
+  open.click();rounds.open=true;rounds.ontoggle();
+  assert(review.disabled);assert.match(get('#prepReviewHint').textContent,/旧记录/);
+  get('#prepVeto').open=true;get('#prepVeto').ontoggle();jump('pc','defense');
+  choose('defenseAlt');
+  get('#showCommon').checked=false;
+  board.selectScene({floor:'ascent-d2-interior',event:'after'});
+  assert.match(board.scopeDescription(),/胜者为王.*防守备选.*S5.*尖塔坍塌后.*D2.*隐藏公共标注/);
+  open.click();rounds.ontoggle();
+  note.value='06:32 接防';note.oninput();
+  board.selectScene({floor:'',event:'before'});board.refreshPrep();
+  assert.match(get('#prepRoundTitle').textContent,/保留开始填写/);
+  result.value='loss';result.onchange();record.click();
+  const stored=db.get(key),[old,row]=JSON.parse(stored);
+  assert.deepEqual(old,legacy);assert.equal(row.at.stage,5);assert.equal(row.at.shared,false);
+  assert.equal(row.at.event,'after');assert.equal(row.at.floor,'ascent-d2-interior');
+  assert.match(get('#prepRoundList').textContent,/S5.*06:32 接防/);
+  get('#prepClose').click();arrow();
+  const drawings=JSON.stringify(board.project().drawings);
+  get('#showCommon').checked=true;open.click();jump('hdz','attack');open.click();
+  assert.equal(picker.value,'1');assert(!review.disabled);
+  if(w.DeltaMapAPI){
+    w.DeltaMapAPI.setReadOnly(true);board.refreshPrep();
+    assert(review.disabled);review.click();assert.equal(board.project().currentMap,'hdz');
+    w.DeltaMapAPI.setReadOnly(false);board.refreshPrep();
+    assert.match(review.textContent,/房间/);
+  }
+  note.value='未记局';note.oninput();review.click();
+  assert.equal(board.project().currentMap,'hdz');assert.match(msg.textContent,/请先记本局/);
+  note.value='';note.oninput();
+  db.set(key,JSON.stringify([legacy]));
+  review.click();assert.equal(board.project().currentMap,'hdz');assert.match(msg.textContent,/重新选择/);
+  db.set(key,JSON.stringify([legacy,{...row,at:{...row.at,floor:'missing-floor'}}]));
+  rounds.ontoggle();assert(review.disabled);assert.match(get('#prepReviewHint').textContent,/资料已变/);
+  db.set(key,stored);rounds.ontoggle();picker.value='0';picker.onchange();assert(review.disabled);
+  picker.value='1';picker.onchange();review.click();
+  assert(!get('#prepSheet').open);assert.equal(board.project().currentMap,'pc');
+  assert.equal(board.currentPlan(),'defenseAlt');assert.equal(get('#showCommon').checked,false);
+  assert.equal(board.project().stages['pc:king'],5);
+  assert.equal(board.project().scenes['pc:king'].floor,'ascent-d2-interior');
+  assert.equal(board.project().scenes['pc:king'].event,'after');
+  assert.equal(JSON.stringify(board.project().drawings),drawings);
+  assert.equal(db.get(key),stored);
+  open.click();note.value='迟到的换边复盘';note.oninput();
+  get('#prepClose').click();choose('attack');open.click();
+  assert.equal(note.value,'迟到的换边复盘');
+  assert.equal(record.textContent,'记原局');
+  assert.match(get('#prepRoundTitle').textContent,/攀升.*防守备选.*S5/);
+  result.value='win';result.onchange();record.click();
+  assert.equal(JSON.parse(db.get(key))[2].plan,'defenseAlt');
+  assert.equal(board.currentPlan(),'attack');
+  assert.equal(record.textContent,'记本局');
+  note.value='不可带去另一个房间';note.oninput();
+  get('#prepClose').click();
+  const oldRoom=w.DeltaReceipts.room;
+  w.DeltaReceipts.room=()=> 'OTHER';
+  roomEvents.forEach(fn=>fn());
+  w.DeltaReceipts.room=oldRoom;
+  open.click();
+  assert.equal(note.value,'');
+  get('#prepClose').click();
+ }
  console.log('board smoke passed',w.DeltaMapAPI?'Pro':'Public');
 });
 

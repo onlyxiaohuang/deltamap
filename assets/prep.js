@@ -174,6 +174,11 @@
     }
     return warnings;
   }
+  // The overview can contain orders from several phases of the same map.
+  function scopedOrder(context,card,line){
+    const stage=card.scope?.stage;
+    return !context.stage&&Number.isSafeInteger(stage)&&stage>0?'[S'+stage+'] '+line:line;
+  }
   function brief(context,text,only=''){
     const list=roster(text);
     if(only)return teamBriefs(context,text,list).get(only)?.text||
@@ -185,7 +190,7 @@
     if(list.bench.length)lines.push('替补 · '+list.bench.join('、'));
     if(list.staff.length)lines.push('教练 · '+list.staff.join('、'));
     const cards=context.cards.filter(c=>c.status!=='done');
-    for(const c of cards)lines.push('• '+Squads.order(c));
+    for(const c of cards)lines.push('• '+scopedOrder(context,c,Squads.order(c)));
     if(!cards.length)lines.push('当前范围没有未完成任务');
     return lines.join('\n');
   }
@@ -217,11 +222,11 @@
     for(const c of s.cards){
       const id=teamKey(c.squad||'');
       if(!id||c.status==='done')continue;
-      ensure(id,c.squad).orders.push(Squads.order(c));
+      ensure(id,c.squad).orders.push(scopedOrder(s,c,Squads.order(c)));
       const link=Squads.handoff(c);
       if(link&&link.id!==id){
         const t=ensure(link.id,link.id+'队');
-        t.orders.push(handoffLine(c,link));
+        t.orders.push(scopedOrder(s,c,handoffLine(c,link)));
         t.incoming.push(c.id||id+' '+pointName(c.objective));
       }
     }
@@ -276,9 +281,21 @@
   }
   const outcomes={win:'胜',loss:'负',draw:'平',pending:'待定'};
   const matchKey='deltamap-rounds-v1';
+  // Store just enough to reopen a view, never a roster, chat, or a drawing snapshot.
+  function roundView(s){
+    if(!Number.isInteger(s.stage)||s.stage<0||s.stage>99||
+       typeof s.floor!=='string'||!/^[a-z0-9_-]{0,96}$/i.test(s.floor)||
+       !['','before','after'].includes(s.event)||typeof s.shared!=='boolean'||
+       typeof s.viewLabel!=='string'||!s.viewLabel.trim()||s.viewLabel.length>160||/[\r\n]/.test(s.viewLabel))return null;
+    const {stage,floor,event,shared,viewLabel}=s;
+    return {stage,floor,event,shared,viewLabel};
+  }
   function roundEntry(s,result,note){
     if(s.mode!=='king'||!Object.hasOwn(names,s.plan)||!Object.hasOwn(outcomes,result))return null;
-    return {id:s.id,plan:s.plan,result,note:String(note||'').replace(/\s+/g,' ').trim().slice(0,120)};
+    const row={id:s.id,plan:s.plan,result,note:String(note||'').replace(/\s+/g,' ').trim().slice(0,120)};
+    const at=roundView(s);
+    if(at)row.at=at;
+    return row;
   }
   function readRounds(raw,maps){
     const rows=JSON.parse(raw||'[]');
@@ -287,13 +304,18 @@
       const row=r&&roundEntry({id:r.id,mode:'king',plan:r.plan},r.result,r.note);
       if(!row||typeof r.plan!=='string'||typeof r.result!=='string'||typeof r.note!=='string'||
         !maps.some(m=>m.id===row.id))throw Error('invalid round');
+      if(Object.hasOwn(r,'at')){
+        const at=r.at&&roundView(r.at);
+        if(!at)throw Error('invalid round view');
+        row.at=at;
+      }
       return row;
     });
   }
   function formatRounds(rows,maps){
     const titles=new Map(maps.map(m=>[m.id,m.name]));
     return rows.map((r,i)=>[
-      '第'+(i+1)+'局',titles.get(r.id),label(r.plan),outcomes[r.result],r.note
+      '第'+(i+1)+'局',titles.get(r.id),label(r.plan),outcomes[r.result],r.at&&'记局视图 '+r.at.viewLabel,r.note
     ].filter(Boolean).join(' · ')).join('\n');
   }
   // Only the explicit switch changes the shared board. The match log stays local.
@@ -301,7 +323,66 @@
     const outcome=get('prepOutcome'),note=get('prepNote'),record=get('prepRecord'),flip=get('prepFlip');
     const list=get('prepRoundList'),msg=get('prepRoundMessage'),manual=get('prepRoundText');
     const undo=get('prepUndoRound'),copy=get('prepCopyRounds'),clear=get('prepNewMatch');
-    let rows=[],raw=null,volatile=false,invalid=false,backup=null,context='';
+    const review=get('prepReview'),pick=get('prepReviewPick'),open=get('prepReviewOpen'),hint=get('prepReviewHint');
+    const room=()=>window.DeltaReceipts?.room()||'';
+    const key=s=>JSON.stringify([s.id,s.mode,s.plan,room()]);
+    let rows=[],raw=null,volatile=false,invalid=false,backup=null,context='',draft=null;
+    // Keep only one unfinished entry in this page. An editor may switch the
+    // shared map while a coach is still typing about the previous one.
+    function captureView(s){
+      const at=roundView(s);
+      if(!at||s.mode!=='king'||!side(s.plan))return null;
+      return {...at,id:s.id,mode:s.mode,plan:s.plan,room:room()};
+    }
+    function capture(){
+      const previous=draft;
+      if(!outcome.value&&!note.value.trim())draft=null;
+      else if(!draft)draft=captureView(view());
+      if(previous===draft)return;
+      if(!draft&&(view().mode!=='king'||!side(view().plan)))render();
+      else updateTitle();
+    }
+    outcome.onchange=note.oninput=capture;
+    function updateTitle(){
+      const s=view(),target=draft||s;
+      const valid=target.mode==='king'&&!!side(target.plan);
+      const moved=draft&&scopeKey(target)!==scopeKey(s);
+      record.textContent=moved?'记原局':'记本局';
+      const title=get('prepRoundTitle');
+      title.classList.toggle('changed',!!moved);
+      title.textContent=valid?
+        [moved?'保留开始填写时的视图':'记局视图',api.maps.find(m=>m.id===target.id).name,
+          label(target.plan),target.viewLabel].join(' · ')+
+          (moved?'。清空本局结果和备注可改记当前画板。':'。')+
+          (room()?'换边会切换房间画板。':'换边不会自动记局。')+
+          '记局或在此换边会清除本页对应地图的胜者为王载具计时。':
+        '请选择胜者为王的进攻或防守方案后再记局。已有记录可复制。';
+    }
+    function reviewInfo(){
+      review.hidden=!rows.length;
+      const r=rows[Number(pick.value)];
+      const ready=!!r?.at&&api.canReview(r);
+      open.disabled=!ready||!api.editable();
+      open.textContent=room()?'切换房间画板':'回看画板';
+      hint.textContent=!r?'':!r.at?'旧记录没有记局视图，仍可复制文字。':
+        !ready?'地图或分层资料已变，请按记录手动核对。':
+        !api.editable()?'观察者仅可查看记录。':
+        '打开当前项目中的方案，不回滚标绘。'+(room()?'地图、阶段和楼层会同步给全房间。':'');
+    }
+    pick.onchange=reviewInfo;
+    open.onclick=()=>{
+      if(open.disabled||!api.editable()||context!==key(api.state()))return;
+      if(changed()){msg.textContent='请先保存或还原名单。';return}
+      if(outcome.value||note.value.trim()){msg.textContent='请先记本局，或清空结果和复盘。';return}
+      const source=rows;
+      load();
+      if(source!==rows){
+        backup=null;render('其他页面已更改记录，请重新选择。');return;
+      }
+      const r=rows[Number(pick.value)];
+      if(!r?.at||!api.canReview(r)){reviewInfo();return}
+      close();api.openPlan(r.id,r.plan,r.at);
+    };
     function load(){
       if(volatile)return;
       try{
@@ -329,40 +410,46 @@
     function render(message=''){
       const s=view(),valid=s.mode==='king'&&!!side(s.plan);
       const target=side(s.plan)==='attack'?'defense':'attack';
-      const map=api.maps.find(m=>m.id===s.id).name;
-      get('prepRoundTitle').textContent=valid?
-        map+' · '+label(s.plan)+'。记录只存本机，不改禁选。'+
-          (window.DeltaReceipts?.room()?'换边将切换房间画板。':'换边不会自动记局。')+
-          '记局或在此换边会清除本页本图的胜者为王载具计时。':
-        '请选择胜者为王的进攻或防守方案后再记局。已有记录可复制。';
+      updateTitle();
       const counts=valid?totals(s.project,s.id,'king',target):[];
       flip.textContent=valid?'换到'+label(target)+(counts.some(Boolean)?' · '+counts[2]+' 张任务卡':' · 空方案'):'换边';
       flip.disabled=!valid||!api.editable();
-      record.disabled=!valid||invalid||rows.length>=40;
+      record.disabled=(!valid&&!draft)||invalid||rows.length>=40;
       outcome.disabled=note.disabled=record.disabled;
       if(rows!==displayed){
         list.hidden=!rows.length;
         list.textContent=formatRounds(rows,api.maps);
+        pick.replaceChildren(...rows.map((row,i)=>new Option(
+          ['第'+(i+1)+'局',api.maps.find(m=>m.id===row.id).name,label(row.plan),row.at?.viewLabel]
+            .filter(Boolean).join(' · '),String(i))));
+        pick.value=rows.length?String(rows.length-1):'';
         manual.hidden=true;
         displayed=rows;
       }
+      reviewInfo();
       undo.disabled=copy.disabled=!rows.length;
       clear.disabled=!rows.length&&!backup;
       clear.textContent=backup?'恢复上场':'新比赛';
       msg.textContent=[message,invalid?'本机对局记录无法读取，已保留原数据。':'',
         volatile?'仅保留到关闭页面，请复制留存。':'',rows.length>=40?'已满 40 局，请先复制再开新比赛。':''].filter(Boolean).join(' ');
     }
-    function resetDraft(){note.value=outcome.value=''}
+    function resetDraft(){draft=null;note.value=outcome.value=''}
     function refresh(){
-      const s=view(),key=JSON.stringify([s.id,s.mode,s.plan,window.DeltaReceipts?.room()||'']);
-      if(context!==key){context=key;resetDraft();manual.hidden=true}
+      const next=key(view());
+      if(context!==next){
+        if(!draft||draft.room!==room())resetDraft();
+        context=next;manual.hidden=true;
+      }
       const prev=raw;load();if(prev!==raw)backup=null;
       render();
     }
     record.onclick=()=>{
       if(record.disabled)return;
-      const row=roundEntry(view(),outcome.value,note.value);
+      const current=api.state();
+      if(context!==key(current)){msg.textContent='当前方案已更改，请重新打开备赛。';return}
+      const row=roundEntry(draft||current,outcome.value,note.value);
       if(!row){msg.textContent='请选择我方本局结果。';return}
+      if(!row.at){msg.textContent='视图信息不完整，请重新选择阶段或楼层。';return}
       if(!save([...rows,row]))return;
       api.finishRound(row.id);
       backup=null;resetDraft();render('已记录第 '+rows.length+' 局。');
@@ -400,7 +487,9 @@
         manual.hidden=false;manual.value=text;manual.select();msg.textContent='请手动复制选中文本。';
       }
     };
-    return {refresh,resetDraft};
+    return {refresh,resetDraft,checkRoom(){
+      if(draft&&draft.room!==room())resetDraft();
+    }};
   }
   // Check-in is a coach's local observation, separate from connection and receipt state.
   function rollCall(get){
@@ -725,6 +814,7 @@
       notice.textContent=client.send(scope,id,t.version)?'已提交，回执以房间返回的昵称为准。':'已确认或连接不可用。';
     };
     window.addEventListener('deltamap:receipts',()=>{
+      match?.checkRoom();
       if(!dlg.open)return;
       if(!view||active?.logKey!==historyKey(view))refresh();
       else showReceipts();

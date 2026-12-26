@@ -213,33 +213,52 @@ function choosePlaybook(id){
   else delete project.playbooks[poiKey(current)];
   resetHistory();counts();renderCalloutList();renderStage();renderLayers();draw();save(true);
 }
-// Open a pick and its first side in one save, including in a shared Pro room.
-function openMatchPlan(id,plan){
+// Revisit the selected scope in the current project. Never restore old drawings.
+function canReviewRound({id,at,plan}){
+  if(!at||!Prep.side(plan)||!MAPS.some(m=>m.id===id))return false;
+  const scene=FieldScenes.scene(id,'king',at),phase=FieldScenes.phase(id,'king');
+  if(scene.floor!==at.floor||scene.event!==at.event)return false;
+  if(phase&&at.event&&at.stage!==(at.event==='before'?phase.start:phase.end))return false;
+  return at.stage<=(window.KingMaps?.[id]?.length||0);
+}
+// Open a pick or review a round in one save, including in a shared Pro room.
+function openMatchPlan(id,plan,at){
   const map=MAPS.find(m=>m.id===id);
-  if(!map||!canEdit()||!['attack','defense'].includes(plan))return;
-  if(id===current&&mode==='king'&&plan===currentPlan()){closePanel();return}
+  if(!map||!canEdit()||!(at?canReviewRound({id,plan,at}):['attack','defense'].includes(plan)))return;
+  const same=id===current&&mode==='king'&&plan===currentPlan();
+  if(same&&!at){closePanel();return}
   finishBoardEdit();
   current=project.currentMap=id;
   mode=project.mode='king';
-  project.playbooks[poiKey(current)]=plan;
+  const key=poiKey(current);
+  project.playbooks[key]=plan;
+  if(at){
+    project.stages[key]=at.stage;
+    if(at.floor||at.event){
+      project.scenes[key]={floor:at.floor,event:at.event};
+      $('#showCommon').checked=at.shared;
+    }else delete project.scenes[key];
+  }
   $("#currentMapTitle").textContent=map.name;
   $$('#modeSwitch button').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode));
-  list();resetHistory();counts();renderCalloutList();
-  $("#loadingState").classList.remove('hidden');
+  list();if(!same)resetHistory();
+  if(!same)$("#loadingState").classList.remove('hidden');
   fitted=false;fit();loadPois(current);
-  if(activeFloor())focusScene();
+  counts();renderCalloutList();
+  if(activeFloor()||at?.event)focusScene();
   save(true);queue();closePanel();
 }
 function attachPrep(){
   prepPanel=Prep.attach({
     finishRound:id=>battlePanel?.resetTimers(id),
-    maps:MAPS,openPlan:openMatchPlan,focus:focusWorld,editable:canEdit,choose:choosePlaybook,finish:finishBoardEdit,
+    maps:MAPS,openPlan:openMatchPlan,canReview:canReviewRound,focus:focusWorld,editable:canEdit,choose:choosePlaybook,finish:finishBoardEdit,
     makeId:()=>window.crypto?.randomUUID?.()||'prep-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),
     state(withRoutes=false){
-      const scene=activeScene(),stage=stageIndex();
+      const scene=activeScene(),stage=stageIndex(),viewLabel=sceneDescription(stage);
       const data={project,id:current,mode,plan:currentPlan(),text:project.lineup.text||'',
+        viewLabel,
         ...scene,shared:(!scene.floor&&!scene.event)||$('#showCommon').checked,
-        title:MAPS.find(m=>m.id===current).name+' · '+scopeDescription(),cards:sceneCards(),stage};
+        title:MAPS.find(m=>m.id===current).name+' · '+scopeDescription(viewLabel),cards:sceneCards(),stage};
       if(withRoutes){
         const pois=currentPois(),enemy=$('#enemyColor').value;
         data.goals=pois.filter(p=>p.category==='objective');
@@ -271,10 +290,29 @@ function tagDrawing(o){
   if(s.floor||s.event||s.plan)o.scope=s;else delete o.scope;
   return o;
 }
-function scopeDescription(){
+function eventName(event){
+  if(!event)return '';
+  const phaseLabel=phaseInfo()?.[event];
+  if(phaseLabel)return phaseLabel;
+  const pair=current==='yz'?['震前','震后']:current==='dsc'?['卫星坠落前','卫星坠落后']:
+    current==='wmsyh'?['大仓 · 地形参考','巨坑 · 地形参考']:current==='ljd'?['监视区 · 事件前','监视区 · 事件后']:[];
+  return event==='before'?pair[0]||'事件前 · 标绘':pair[1]||'事件后 · 标绘';
+}
+function sceneDescription(stage=stageIndex()){
   const {event,floor}=activeScene(),info=phaseInfo();
-  return [modeName[mode],currentPlan()&&Prep.label(currentPlan()),event?(info?.[event]||(event==='before'?'事件前方案':'事件后方案')):$('#stageLabel').textContent,
-    FieldScenes.floors(current).find(f=>f.id===floor)?.label].filter(Boolean).join(' · ');
+  const phase=eventName(event);
+  const stageName=stage?'S'+stage:'全部阶段';
+  let stageText=$('#stageLabel').textContent;
+  if(phase&&info)stageText=stageName;
+  else if(mode==='king'){
+    if(stage)stageText=activeGroups()[stage-1]?.label||stageName;
+    else stageText=window.KingMaps?.[current]?.length?'全部阶段':'暂无模式资料';
+  }
+  const layer=floor&&FieldScenes.floors(current).find(f=>f.id===floor)?.label;
+  return [stageText,phase,layer,(floor||event)&&!$('#showCommon').checked?'隐藏公共标注':''].filter(Boolean).join(' · ');
+}
+function scopeDescription(viewLabel=sceneDescription()){
+  return [modeName[mode],currentPlan()&&Prep.label(currentPlan()),viewLabel].filter(Boolean).join(' · ');
 }
 function eventLayer(){
   return mode==='attack'&&SceneData.events[current]?.[activeScene().event];
@@ -322,9 +360,7 @@ function renderScene(){
       if(!FieldScenes.available(item,mode))continue;
       fl.add(new Option((item.model?'':item.file?'室内 · ':'标绘 · ')+item.label,item.id));
     }
-    const pair=current==='yz'?['震前','震后']:current==='dsc'?['卫星坠落前','卫星坠落后']:
-      current==='wmsyh'?['大仓 · 地形参考','巨坑 · 地形参考']:current==='ljd'?['监视区 · 事件前','监视区 · 事件后']:[];
-    ev.replaceChildren(new Option('常规视图',''),new Option(info?.before||pair[0]||'事件前 · 标绘','before'),new Option(info?.after||pair[1]||'事件后 · 标绘','after'));
+    ev.replaceChildren(new Option('常规视图',''),new Option(eventName('before'),'before'),new Option(eventName('after'),'after'));
   }
   fl.value=floor;ev.value=event;
   fl.title=fl.selectedOptions[0]?.text||'';ev.title=ev.selectedOptions[0]?.text||'';fl.disabled=ev.disabled=!canEdit();

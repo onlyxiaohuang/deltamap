@@ -232,8 +232,15 @@
       <button type="button" id="prepRecord">记本局</button>
       <button type="button" id="prepFlip"></button>
     </div>
-    <textarea id="prepNote" aria-label="本局复盘" rows="2" maxlength="120" placeholder="选填进度、耗时或下局调整，例如 B2 失守时由哪队回 B1"></textarea>
+    <textarea id="prepNote" aria-label="本局复盘" rows="2" maxlength="120" placeholder="选填录像时码、触发条件或下局调整，如 06:32 B2 失守，C 队回 B1"></textarea>
     <pre id="prepRoundList" hidden></pre>
+    <div id="prepReview" hidden>
+      <div class="prep-send">
+        <select id="prepReviewPick" aria-label="选择要回看的局次"></select>
+        <button type="button" id="prepReviewOpen">回看画板</button>
+      </div>
+      <p id="prepReviewHint"></p>
+    </div>
     <div class="prep-send">
       <button type="button" id="prepUndoRound">撤销末局</button>
       <button type="button" id="prepCopyRounds">复制对局记录</button>
