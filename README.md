@@ -2,7 +2,7 @@
 
 给《三角洲行动》全面战场玩家、指挥和教练用的离线战术板。在同一张图上标路线、查载具、分配小队任务，再把方案发给队友。
 
-**[下载 Windows 版 DeltaMap.exe](https://github.com/onlyxiaohuang/deltamap/releases/latest/download/DeltaMap.exe)**　·　[v1.14.0 发布说明与校验值](https://github.com/onlyxiaohuang/deltamap/releases/tag/v1.14.0)　·　[全部版本](https://github.com/onlyxiaohuang/deltamap/releases)
+**[下载 Windows 版 DeltaMap.exe](https://github.com/onlyxiaohuang/deltamap/releases/latest/download/DeltaMap.exe)**　·　[v1.15.0 发布说明与校验值](https://github.com/onlyxiaohuang/deltamap/releases/tag/v1.15.0)　·　[全部版本](https://github.com/onlyxiaohuang/deltamap/releases)
 
 下载后双击即可启动，无需安装 Node.js。公开版支持离线编辑和文件分享，实时房间由 DeltaMap Pro 提供。
 
@@ -38,6 +38,8 @@
 **交接简报。** 在「全部阶段」简报中给分阶段的任务和接替口令加上 `[S2]` 等阶段标记，通用任务不加。在任务卡的「接替安排」单独写 `C队`，或写 `@C队 到位后守北门`。C 队的单队简报会列出接替对象、地点、原队转点口令和补充说明，不需要再建一张任务卡。普通备注只留在原队口令。已完成任务不再列入简报。改派后请通知原接替队，并把新简报发给接手的小队。软件不会自动发消息。
 
 **通知原接替队。** 在本页成功复制全队或接替队简报后，改派、删除或完成任务会在相同范围显示「接替撤下 · 待通知」。选原队，核对阶段和地点，点「复制撤下通知」，自己发给队长。确认已通知后再点「已通知」。复制新简报不会清除该项。提醒只保留在本页最近 40 个复制范围，刷新或导入项目后清空，手动复制的口令请自行跟踪。
+
+**交接顺序。** 如果 C 队在 B2 有任务，又要接替 B1，「备赛」会把两处放在一起提醒。可以先后执行，建议补上转点口令。看全部阶段时，S2 和 S3 的任务分开核对，通用卡会与对应队伍在各阶段的任务一起核对。已完成、主动放点和同点接替不会单独触发跨点提醒。
 
 ## 每次改令怎么核对
 
@@ -75,7 +77,7 @@
 | 标地名、量距离 | 用地名工具圈出区域，或用尺子拖出水平距离。读数不含楼层高差 |
 | 对比事件 | 在攀升 D 选择尖塔坍塌前后，或在余震 B 对照震前、震后。点「定位」回到当前区域 |
 
-### 底图缺了一块怎么办（更新分支，1.14.0 尚未包含）
+### 底图缺了一块怎么办
 
 图片加载失败或等待约 12 秒后，点地图右侧的「重试缺图」。只重试当前视野内失败或超时的底图，已加载的瓦片、画线和视角保持不变。室内图可在楼层栏点「重试室内图」。如果仍然缺图，先导出战术 JSON 再重新打开 EXE。使用 Pro 远程房间时，请先确认与房主的连接。
 
@@ -83,18 +85,18 @@
 
 ## 数据怎么读
 
-- **地图与室内图**　[逐图覆盖和来源](https://github.com/onlyxiaohuang/deltamap/blob/v1.14.0/STRUCTURES.md)列出了 125 张局部图。刀锋、贯穿的浅青色轮廓可能叠有其他高度的平面。透明处也可能缺少模型，请在比赛房确认通路。
-- **胜者为王**　[地图数据说明](https://github.com/onlyxiaohuang/deltamap/blob/v1.14.0/MAP-SOURCES.md)收录 13 份社区配置，含乌姆斯运河历史资料。贯穿和刀锋缺该模式的独立配置。可以在这两图画方案，但不能据此判断赛事房据点或部署规则。
-- **载具与建议**　[载具复核记录](https://github.com/onlyxiaohuang/deltamap/blob/v1.14.0/VEHICLE-REVIEW.md)区分数量、次数、兵力门槛和冷却。建议根据可见标注生成，程序不读取局内票数、敌人或实际刷新状态。
-- **改枪与版本**　[改枪台](https://github.com/onlyxiaohuang/deltamap/blob/v1.14.0/ARMORY.md)支持 A/B 配装比较和靶场记录。[版本追踪](https://github.com/onlyxiaohuang/deltamap/blob/v1.14.0/PATCHES.md)可按配装筛选需要复核的变更。面板估算和手动实测分开记录。
+- **地图与室内图**　[逐图覆盖和来源](https://github.com/onlyxiaohuang/deltamap/blob/v1.15.0/STRUCTURES.md)列出了 125 张局部图。刀锋、贯穿的浅青色轮廓可能叠有其他高度的平面。透明处也可能缺少模型，请在比赛房确认通路。
+- **胜者为王**　[地图数据说明](https://github.com/onlyxiaohuang/deltamap/blob/v1.15.0/MAP-SOURCES.md)收录 13 份社区配置，含乌姆斯运河历史资料。贯穿和刀锋缺该模式的独立配置。可以在这两图画方案，但不能据此判断赛事房据点或部署规则。
+- **载具与建议**　[载具复核记录](https://github.com/onlyxiaohuang/deltamap/blob/v1.15.0/VEHICLE-REVIEW.md)区分数量、次数、兵力门槛和冷却。建议根据可见标注生成，程序不读取局内票数、敌人或实际刷新状态。
+- **改枪与版本**　[改枪台](https://github.com/onlyxiaohuang/deltamap/blob/v1.15.0/ARMORY.md)支持 A/B 配装比较和靶场记录。[版本追踪](https://github.com/onlyxiaohuang/deltamap/blob/v1.15.0/PATCHES.md)可按配装筛选需要复核的变更。面板估算和手动实测分开记录。
 
 ## 启动与开发
 
-EXE 内置地图、图标和脚本，首次启动直接释放到本地。后续启动会复用文件，检测到地图瓦片缺失或为空时可从同版 EXE 修复。地图和标绘可离线使用，在线公告需要网络。
+EXE 内置地图、图标和脚本，首次启动直接释放到本地。后续启动会复用文件，检测到地图瓦片缺失、为空或长度不符时可从同版 EXE 修复。地图和标绘可离线使用，在线公告需要网络。
 
 窗口在后台时暂缓地图绘制，回到前台时合并刷新。室内图按最近使用顺序缓存，最多保留 10 张，按像素设置约 80 MiB 的图像预算。较早的图仍在本机，返回时可以重新读取。此预算只针对已加载的室内图，不代表整个进程的内存上限。
 
-要从源码运行当前版本，请下载 [v1.14.0 源码](https://github.com/onlyxiaohuang/deltamap/archive/refs/tags/v1.14.0.zip)，解压后打开 `index.html` 即可使用。版本链接固定到发布标签，方便查找与安装包对应的代码。
+要从源码运行当前版本，请下载 [v1.15.0 源码](https://github.com/onlyxiaohuang/deltamap/archive/refs/tags/v1.15.0.zip)，解压后打开 `index.html` 即可使用。版本链接固定到发布标签，方便查找与安装包对应的代码。
 
 <details>
 <summary>本地构建与测试</summary>

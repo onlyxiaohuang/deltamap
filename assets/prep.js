@@ -150,7 +150,7 @@
     if(body.textContent!==(data?.text||''))body.textContent=data?.text||'';
   }
   function checks({text='',cards=[],goals=[],stage=0,targets=[]},team=roster(text)){
-    const assigned=new Map(),areas=new Map(),incoming=new Map(),warnings=[];
+    const assigned=new Set(),areas=new Set(),duties=new Map(),warnings=[];
     const coords=p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y)?{x:p.x,y:p.y}:null;
     // Only use a named objective when the current view has a unique match.
     const byArea=new Map();
@@ -161,6 +161,12 @@
     function locate(map,area,point){
       if(!map.get(area))map.set(area,point);
     }
+    function duty(id,at){
+      if(!duties.has(id))duties.set(id,new Map());
+      const stages=duties.get(id);
+      if(!stages.has(at))stages.set(at,{own:new Map(),relief:new Map()});
+      return stages.get(at);
+    }
     function add(title,evidence,action,point,places){
       const pins=[];
       if(places)for(const [name,p] of places)if(p)pins.push({name,point:p});
@@ -170,6 +176,8 @@
       action:'打开「备赛」调整队伍或替补。',editRoster:true,point:null,pins:[]});
     for(const card of cards){
       if(card.status==='done')continue;
+      const at=Number.isSafeInteger(card.scope?.stage)&&card.scope.stage>0?card.scope.stage:0;
+      if(stage&&at&&stage!==at)continue;
       const key=teamKey(card.squad||''),area=pointName(card.objective);
       const point=coords(card.point)||byArea.get(area);
       if(!key){
@@ -177,13 +185,13 @@
         continue;
       }
       if(!assigned.has(key)){
-        assigned.set(key,new Map());
+        assigned.add(key);
         if(team.squads.size&&!team.squads.get(key)?.members.length)
           add('任务缺少首发队员',card.squad+' 有任务，首发名单中没有对应队员。','核对小队名称，或在「备赛」补齐名单。',point);
       }
       if(area){
-        locate(assigned.get(key),area,point);
-        areas.set(area,true);
+        locate(duty(key,stage||at).own,area,point);
+        areas.add(area);
       }
       const link=Squads.handoff(card);
       if(link){
@@ -195,8 +203,7 @@
             add('接替队缺少首发队员',card.squad+where+' 交给 '+who+'，首发名单中没有该队。','核对接替代号。',point);
           if(!card.signal?.trim()||!area)
             add('核对交接条件',card.squad+' 交给 '+who+'，请补齐地点和转点口令。','在原队任务中填写。',point);
-          if(!incoming.has(id))incoming.set(id,new Map());
-          if(area)locate(incoming.get(id),area,point);
+          if(area)locate(duty(id,stage||at).relief,area,point);
         }
       }else if(/^[@＠]/.test(card.relief?.trim()||'')){
         add('接替队未识别',card.squad+' 的接替安排未分发，请用 @C队 加空格和说明，只指定一队。','核对队名和格式。',point);
@@ -204,11 +211,34 @@
       if(card.signal&&!card.relief&&/留守|驻守|接防|守点/.test(card.role+' '+card.task))
         add('确认离点后谁接替',card.squad+' 有转点信号，未填写接替安排。','在任务卡补接替队，主动放点可写明放弃。',point);
     }
-    for(const [id,points] of incoming)if(points.size>1)
-      add('核对多处接替',id+' 队同时负责接替 '+[...points.keys()].join('、')+'，请核对先后顺序。','确认触发条件或改派。',null,points);
+    // In the overview, compare each team's orders only within overlapping stages.
+    // A card without a stage also applies alongside that team's staged orders.
+    for(const [id,byStage] of duties){
+      const common=byStage.get(0);
+      for(const [at,bucket] of byStage){
+        const {own,relief}=bucket;
+        if(at&&common){
+          for(const [area,point] of common.own)locate(own,area,point);
+          for(const [area,point] of common.relief)locate(relief,area,point);
+        }
+        const prefix=(!stage&&at?'[S'+at+'] ':'')+id+' 队';
+        const ownNames=[...own.keys()],reliefNames=[...relief.keys()];
+        const places=new Map(own);
+        for(const [area,point] of relief)locate(places,area,point);
+        if(places.size<2)continue;
+        // Do not repeat a conflict caused entirely by common cards.
+        if(at&&common&&ownNames.every(n=>common.own.has(n))&&reliefNames.every(n=>common.relief.has(n)))continue;
+        if(own.size&&relief.size){
+          add('核对执行和接替顺序',prefix+'在 '+ownNames.join('、')+' 有任务，还要接替 '+reliefNames.join('、')+'。请确认先后顺序。',
+            '写清何时转点、谁接原点，或另派接替队。',null,places);
+        }else if(relief.size>1){
+          add('核对多处接替',prefix+'同时负责接替 '+reliefNames.join('、')+'，请核对先后顺序。','确认触发条件或改派。',null,relief);
+        }else if(stage||at){
+          add('确认同队的任务顺序',prefix+'同时列在 '+ownNames.join('、')+'。','如果需要依次执行，请写清转点口令和时间。',null,own);
+        }
+      }
+    }
     if(stage){
-      for(const [key,locations] of assigned)if(locations.size>1)
-        add('确认同队的任务顺序',key+' 队同时列在 '+[...locations.keys()].join('、')+'。','如果需要依次执行，请写清转点口令和时间。',null,locations);
       for(const name of new Set(targets)){
         if(areas.has(pointName(name)))continue;
         const goal=byArea.get(pointName(name));

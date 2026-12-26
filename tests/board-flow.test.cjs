@@ -119,6 +119,10 @@ test('Board workflow across plans, stages, imports, undo and reload',async()=>{
   // Two simultaneous handoffs can be checked individually, even as an observer.
   const before=JSON.stringify(board.project());
   const pin={...a,signal:'接防',objective:'B1',point:{x:600,y:600}};
+  board.project().squads.pc=[pin,{...pin,id:'own',squad:'C队',relief:'',objective:'B2',point:{x:620,y:710}}];
+  board.refreshPrep();
+  const mixed=get('#prepIssues').children.find(x=>x.textContent.includes('还要接替'));
+  assert.equal(mixed.children.map(x=>x.textContent).join(','),'定位 B2,定位 B1');
   board.project().squads.pc=[pin,{...pin,id:'call3',squad:'B队',objective:'B2',point:{x:620,y:710}}];
   board.refreshPrep();
   const conflict=()=>get('#prepIssues').children.find(x=>x.textContent.includes('同时负责接替'));

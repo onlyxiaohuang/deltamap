@@ -234,6 +234,32 @@ test('Handoff checks flag missing roster, self assignment and conflicting locati
   assert.equal(P.teamBriefs({title:'断层',cards:[a]},text).get('C').orders.length,1);
   assert.equal(P.teamBriefs({title:'断层',cards:[{...a,relief:'A队'}]},text).get('A').orders.length,1);
 });
+test('Cross-check own and relief tasks only when their stages overlap',()=>{
+  const goals=[{name:'据点B2',x:9,y:10},{name:'据点B1',x:91,y:73}];
+  const a={squad:'A队',objective:'据点 B1',signal:'换人',relief:'@C队 西门',scope:{stage:2}};
+  const c={squad:'c 小队',objective:'B2',point:{x:0,y:22},scope:{stage:2}};
+  const b={...a,squad:'B队',objective:'C1',scope:{stage:3}};
+  const check=(cards,stage=0)=>P.checks({mode:'king',goals,cards,stage});
+  const before=JSON.stringify([a,b,c]);
+  assert.equal(check([a,b]).length,0);
+  assert.equal(check([c,b]).length,0);
+  assert.equal(check([c,b],2).length,0);
+  assert.equal(check([a,c],3).length,0);
+  const warnings=check([a,b,c]);assert.equal(warnings.length,1);
+  assert.match(warnings[0].evidence,/^\[S2\] C 队.*B2.*接替 B1/);
+  assert.equal(warnings[0].pins.map(p=>[p.name,p.point.x,p.point.y].join('/')).join(','),'B2/0/22,B1/91/73');
+  const [live]=check([c,a],2);assert(live&&!live.evidence.includes('[S2]'));
+  assert.equal(check([a,{...c,objective:'b1'}]).length,0);
+  assert.equal(check([a,{...c,status:'done'}]).length,0);
+  assert.equal(check([{...a,relief:'主动放点'},c]).length,0);
+  assert.equal(check([{...a,relief:'C队到位后接防'},c]).length,0);
+  assert.equal(check([a,b,{...c,scope:{stage:0}}]).length,2);
+  assert.equal(check([{...c,scope:{}},a,b]).length,2);
+  assert.equal(check([a,c,{...a,squad:'B队',objective:'B3'}]).length,1,'one warning per team and phase');
+  assert.equal(check([a,{...a,squad:'B队',objective:'B2'}])[0].title,'核对多处接替');
+  assert.equal(JSON.stringify([a,b,c]),before);
+});
+
 test('Last copied version is scoped, per squad and distinct from receipt state',()=>{
   const a={squad:'A队',role:'侦查',task:'守点',signal:'看旗',relief:'C队'};
   const b={squad:'B队',task:'推进'};
