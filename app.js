@@ -113,12 +113,19 @@ function requestPaint(){
   overlayPending=true;
   schedulePaint();
 }
+// Keep dirty flags while backgrounded. Resume once, even if a frame was
+// already queued when the browser hid the page. Explicit exports use other canvases.
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden&&(basePending||overlayPending||viewPending))schedulePaint();
+});
 function schedulePaint(){
-  if(queued)return;
+  if(queued||document.hidden)return;
   queued=true;
   requestAnimationFrame(()=>{
+    queued=false;
+    if(document.hidden)return;
     const base=basePending,overlay=overlayPending,moved=viewPending;
-    queued=basePending=overlayPending=viewPending=false;
+    basePending=overlayPending=viewPending=false;
     if(base)renderMap();
     if(overlay)draw();
     if(moved){
@@ -540,16 +547,16 @@ function cacheStages(key,stageSets,groups){
 }
 function loadPois(id){
   const key=poiKey(id);
-  if(poiCache.has(key)){renderLayers();renderStage();refreshRecommendations();draw();return}
+  if(poiCache.has(key)){renderLayers();renderStage();refreshRecommendations();requestPaint();return}
   if(mode==='king'){
     const records=window.KingMaps?.[id]||[];
     const groups=BattleTables.prepare(id,'king',records);
     cacheStages(key,BattleTables.kingStages(records,groups,poiCategory),groups);
     if(currentPlan()){counts();renderCalloutList()}
-    renderLayers();renderStage();refreshRecommendations();draw();return;
+    renderLayers();renderStage();refreshRecommendations();requestPaint();return;
   }
-  if(poiLoading.has(id)){renderLayers();renderStage();refreshRecommendations();return}
-  poiLoading.add(id);renderLayers();renderStage();refreshRecommendations();
+  if(poiLoading.has(id)){renderLayers();renderStage();refreshRecommendations();requestPaint();return}
+  poiLoading.add(id);renderLayers();renderStage();refreshRecommendations();requestPaint();
   const script=document.createElement('script');
   script.src=`${DATA_ROOT}/map_${id}.js`;
   script.onload=script.onerror=()=>{
@@ -576,7 +583,7 @@ function loadPois(id){
     }
     for(const suffix of ['','_pc','_pc_s','_mobile','_mobile_s'])delete window[id+suffix];
     script.remove();poiLoading.delete(id);
-    if(current===id){counts();renderCalloutList();renderLayers();renderStage();refreshRecommendations();draw()}
+    if(current===id){counts();renderCalloutList();renderLayers();renderStage();refreshRecommendations();requestPaint()}
   };
   document.head.appendChild(script);
 }
@@ -686,6 +693,7 @@ function calloutCenter(item){if(Array.isArray(item.points)&&item.points.length){
 function drawCalloutArea(ctx,item){ctx.beginPath();if(Array.isArray(item.points)&&item.points.length){item.points.forEach((point,index)=>{let p=w2s(point);index?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y)});if(item.points.length>2){ctx.closePath();ctx.fill()}ctx.stroke()}else{let p=w2s(item);ctx.arc(p.x,p.y,item.radius*view.scale,0,Math.PI*2);ctx.fill();ctx.stroke()}}
 function drawCallouts(ctx){let callouts=sceneCallouts();if(!callouts.length&&!pendingCallout)return;ctx.save();[...callouts,...(pendingCallout?[{...pendingCallout,showName:false}]:[])].forEach(item=>{let p=w2s(calloutCenter(item));if(item.showArea!==false){ctx.strokeStyle='rgba(80,220,210,.85)';ctx.fillStyle='rgba(45,190,180,.09)';ctx.lineWidth=2;ctx.setLineDash([8,6]);drawCalloutArea(ctx,item)}if(item.showName!==false){ctx.setLineDash([]);ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='700 13px Inter,"Microsoft YaHei",sans-serif';let labelWidth=ctx.measureText(item.name).width;ctx.fillStyle='#071514dc';ctx.fillRect(p.x-labelWidth/2-7,p.y-13,labelWidth+14,26);ctx.strokeStyle='rgba(80,220,210,.75)';ctx.lineWidth=1;ctx.strokeRect(p.x-labelWidth/2-7,p.y-13,labelWidth+14,26);ctx.fillStyle='#74eee5';ctx.fillText(item.name,p.x,p.y)}});ctx.restore()}
 function draw(ctx=dc,w,h,clear=true){
+  if(ctx===dc&&document.hidden){overlayPending=true;return}
   const r=wrap.getBoundingClientRect(),live=ctx===dc;
   if(clear)ctx.clearRect(0,0,w||r.width,h||r.height);
   const floor=activeFloor(),opacity=Number($("#floorOpacity").value)/100;

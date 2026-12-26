@@ -432,3 +432,64 @@ window.probe={at:(id,x)=>{current=id;view.x=-x*TILE*view.scale;queue()},
  p.requestPaint();p.at('ljd',1);flush('10/9');
  assert.equal(frames.length,0);
 });
+
+test('Hidden boards defer live canvas work, keep the latest state and allow explicit exports',()=>{
+ const frames=[],listeners=[];
+ const context=()=>{
+   const c=Object.create(ctx);
+   let paints=0;
+   c.clearRect=()=>paints++;
+   c.count=()=>paints;
+   return c;
+ };
+ const map=context(),ink=context(),out=context();
+ const elements=new Map(),el=s=>{
+   if(!elements.has(s))elements.set(s,new Elem());
+   return elements.get(s);
+ };
+ el('#loadingState').lastElementChild=new Elem();
+ el('#mapCanvas').getContext=()=>map;
+ el('#drawCanvas').getContext=()=>ink;
+ const env={...w,document:{...w.document,hidden:false,querySelector:el,getElementById:s=>el('#'+s),
+    addEventListener:(key,fn)=>{if(key==='visibilitychange')listeners.push(fn)}},
+    localStorage:{getItem:()=>null,setItem:noop,removeItem:noop},
+    requestAnimationFrame:fn=>frames.push(fn)};
+ env.window=env;
+ const src=load('app.js').replace('}init();',`}
+current=project.currentMap='pc';mode=project.mode='king';
+view={scale:8,x:0,y:0,fit:1};
+window.probe={queue,draw,requestPaint,total:()=>project.drawings.pc.length,
+ load:()=>loadPois(current),tile:x=>tile(MAPS[0],x,0),exportTo:c=>{renderMap(c,1140,880);draw(c,1140,880)}};
+`);
+ vm.runInNewContext(src,env,{filename:'app.js'});
+ const p=env.probe;
+ const hide=hidden=>{env.document.hidden=hidden;listeners.forEach(fn=>fn())};
+ function flush(){
+   assert.equal(frames.length,1,'one frame for all deferred work');
+   frames.shift()();
+ }
+ p.queue();hide(true);flush();
+ for(let i=0;i<20;i++){p.requestPaint();p.draw();p.queue()}
+ p.tile(0).image.onload();p.load();
+ if(env.DeltaMapAPI){
+   for(let i=0;i<10;i++)env.DeltaMapAPI.applyOperation({type:'object.upsert',payload:{
+     mapId:'pc',object:{id:'remote-'+i,type:'arrow',color:'#ddd',width:3,points:[{x:1,y:2},{x:30,y:40}]}
+   }});
+   assert.equal(p.total(),10,'hidden clients still accept operations');
+ }
+ const before=[map.count(),ink.count(),frames.length];
+ p.exportTo(out);
+ assert.equal(out.count(),2,'exports can finish while the page is hidden');
+ assert.deepEqual(before,[0,0,0],'no live base or overlay paints while hidden');
+ hide(false);flush();
+ assert.deepEqual([map.count(),ink.count()],[1,1]);
+ hide(true);hide(false);assert.equal(frames.length,0,'a clean board remains idle');
+ hide(true);p.draw();p.requestPaint();hide(false);flush();
+ assert.deepEqual([map.count(),ink.count()],[1,2],'annotation-only update skips the base');
+ if(env.DeltaMapAPI){
+   for(let i=0;i<10;i++)env.DeltaMapAPI.applyOperation({type:'object.delete',payload:{mapId:'pc',id:'remote-'+i}});
+   assert.equal(p.total(),0);
+   assert.equal(ink.count(),2,'a burst of edits waits for the next paint');
+   flush();assert.deepEqual([map.count(),ink.count()],[1,3]);
+ }
+});
