@@ -160,6 +160,29 @@ test('Board workflow across plans, stages, imports, undo and reload',async()=>{
   a.relief='@B队 顶北门';board.refreshPrep();
   assert.match(changes.textContent,/E 队有接替任务已撤下/);
   assert(copy.disabled&&ack.disabled);
+  // The old recipient is no longer in the team selector. A separate notice
+  // must still be available without impersonating a live brief or a receipt.
+  const withdraw=get('#prepWithdraw'),cancelCopy=get('#prepWithdrawCopy'),done=get('#prepWithdrawDone');
+  const message=get('#prepWithdrawText'),priorReceipts=receipts.size;
+  assert(!withdraw.hidden);assert.equal(get('#prepWithdrawPick').value,'E');
+  assert.match(message.value,/E队\n\[S2\] 撤下接替 A队 B1/);
+  assert.doesNotMatch(message.value,/蓝|红|B队|顶北门|楼梯接防/);
+  team.value='';team.onchange();await copy.onclick();
+  assert(!withdraw.hidden,'copying all updated tasks is not a cancellation');
+  names.value+=' 临时';names.oninput();assert(cancelCopy.disabled&&done.disabled);
+  get('#prepDiscard').click();assert(!cancelCopy.disabled);
+  w.navigator.clipboard.writeText=async()=>{throw Error('unavailable')};
+  await cancelCopy.onclick();assert.match(get('#prepNotice').textContent,/手动复制/);
+  assert.equal(receipts.size,priorReceipts);assert(!withdraw.hidden);
+  w.navigator.clipboard.writeText=async t=>{clip=t};
+  await cancelCopy.onclick();assert.equal(clip,message.value);assert(!withdraw.hidden);
+  assert.match(get('#prepNotice').textContent,/另行发送/);
+  a.relief='E队';done.click();
+  assert.equal(get('#prepWithdrawPick').value,'B','only the replacement now needs a notice');
+  assert.match(message.value,/B队\n\[S2\]/);
+  assert.doesNotMatch(message.value,/E队/);
+  a.relief='@B队 顶北门';board.refreshPrep();assert(!withdraw.hidden);
+  done.click();assert(withdraw.hidden);assert.equal(receipts.size,priorReceipts);
   team.value='B';team.onchange();
   assert.match(get('#prepPreview').textContent,/顶北门/);
   assert.match(get('#prepPreview').textContent,/楼梯接防/);

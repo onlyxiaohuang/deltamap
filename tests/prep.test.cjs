@@ -90,17 +90,20 @@ test('Only named relief teams see the handoff, without copying the original task
   const after=P.teamBriefs(s,text);
   for(const id of ['A','C','D'])assert.equal(log.compare('k',after).get(id),'口令');
   assert.equal(log.compare('k',after).get('B'),'');
-  assert.equal(log.withdrawn('k',after).join(','),'C');
-  assert.equal(log.withdrawn('elsewhere',after).length,0);
+  assert.equal([...log.withdrawals('k',after).keys()].join(','),'C');
+  assert.equal(log.withdrawals('elsewhere',after).size,0);
   assert.notEqual(rows.get('C').version,after.get('C').version);
   assert.match(after.get('C').text,/没有未完成任务/);
   log.remember('k',after,'D');
-  assert.equal(log.withdrawn('k',after).join(','),'C');
+  assert.equal([...log.withdrawals('k',after).keys()].join(','),'C');
   log.remember('k',after,'C');
-  assert.equal(log.withdrawn('k',after).length,0);
+  const removed=log.withdrawals('k',after).get('C');
+  assert.equal(removed.length,1,'copying the updated C brief alone is not delivery');
+  log.notified('k','C',removed);
+  assert.equal(log.withdrawals('k',after).size,0);
   a.status='done';
   assert.equal(P.teamBriefs(s,text).get('D').orders.length,0);
-  assert.equal(log.withdrawn('k',P.teamBriefs(s,text)).join(','),'D');
+  assert.equal([...log.withdrawals('k',P.teamBriefs(s,text)).keys()].join(','),'D');
 });
 test('Handoff checks flag missing roster, self assignment and conflicting locations',()=>{
   const text='A队 红\nB队 蓝',a={squad:'A队',objective:'据点B1',relief:'C 小队',signal:'到位'};
@@ -242,4 +245,38 @@ test('All-stage briefings show each order phase, including a receiving squad and
   order.scope.stage=3;
   assert.notEqual(P.teamBriefs(s,team).get('C').version,before.version);
   assert(!P.brief({...s,stage:3},team,'C').includes('[S3]'));
+});
+
+test('A cancellation only names the withdrawn order, survives recopy, and stays in its local scope',()=>{
+  const a={id:'one',squad:'A队',objective:'据点B1',task:'另守东门',signal:'内部口令',relief:'@C队 北门',scope:{stage:2}};
+  const b={...a,id:'two',objective:'B2'},s={title:'断层 · 进攻主案',stage:0,cards:[a,b]};
+  const text='A队 张三\nC队 甲\nD队 乙',log=P.copyLog(),at=()=>P.teamBriefs(s,text);
+  const pending=()=>log.withdrawals('local',at());
+  log.remember('local',at(),'A');
+  a.relief='D队';assert.equal(pending().size,0,'not copied to C yet');
+  a.relief='C队';log.remember('local',at(),'C');
+  a.id='new';a.signal='换个转点信号';
+  assert.equal(pending().size,0,'same handoff still applies');
+  a.scope={stage:0};assert.equal(pending().size,0,'a broader order still covers S2');
+  a.scope={stage:2};
+  a.relief='D队';log.remember('local',at());
+  const items=pending().get('C'),line=P.withdrawalText(s.title,'C',items);
+  assert.equal(items.length,1);assert.match(line,/断层.*进攻主案.*C队\n\[S2\] 撤下接替 A队 B1/);
+  assert.doesNotMatch(line,/张三|甲|乙|D队|另守东门|转点信号|B2|北门/);
+  assert.equal(log.withdrawals('another',at()).size,0);
+  b.status='done';log.notified('local','C',items);
+  assert.equal(pending().get('C')[0].place,'B2','do not dismiss a later cancellation');
+  b.status='todo';assert.equal(pending().size,0,'reinstatement hides the notice');
+  b.status='done';assert.equal(pending().size,1);
+  for(let i=0;i<40;i++)log.remember('s'+i,at());
+  assert.equal(pending().size,0,'same bounded scope history as brief comparison');
+});
+
+test('Unassigned legacy orders are visible for review without assigning a phantom squad',()=>{
+  const s={title:'断层',cards:[{id:'blank',squad:'',task:'接防',objective:'B2',point:{x:1,y:2}}]};
+  const [issue]=P.checks(s);
+  assert.equal(issue.title,'任务未分队');assert.equal(issue.point.y,2);
+  assert.match(P.brief(s,''),/未分队.*B2.*接防/);
+  assert.equal(P.teamBriefs(s,'').size,0);
+  s.cards[0].status='done';assert.equal(P.checks(s).length,0);
 });

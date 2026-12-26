@@ -13,7 +13,7 @@
 <div class="app-shell">
   <header class="topbar">
     <button class="icon-btn" id="mapPanelButton" aria-label="展开或收起地图列表" title="展开或收起地图列表" aria-controls="mapPanel" aria-expanded="true"><i data-lucide="panel-left"></i></button>
-    <a class="brand" href="#" aria-label="DeltaMap"><span class="brand-mark">Δ</span><span class="brand-copy"><b>DELTAMAP</b><small>战术地图 v1.11.0</small></span></a>
+    <a class="brand" href="#" aria-label="DeltaMap"><span class="brand-mark">Δ</span><span class="brand-copy"><b>DELTAMAP</b><small>战术地图 v1.12.0</small></span></a>
     <div class="topbar-divider"></div><div class="map-heading"><span class="mode-label">全面战场</span><strong id="currentMapTitle">攀升</strong></div>
     <div class="save-state" id="saveState" aria-live="polite"><span class="save-dot"></span><span>已保存</span></div>
     <div class="topbar-actions">
@@ -204,6 +204,16 @@
     <section>
       <strong id="prepSummary"></strong><ul id="prepIssues"></ul>
       <p id="prepChanges"></p>
+      <div id="prepWithdraw" hidden>
+        <strong>接替撤下 · 待通知</strong>
+        <div class="prep-send">
+          <select id="prepWithdrawPick" aria-label="选择原接替队"></select>
+          <button type="button" id="prepWithdrawCopy">复制撤下通知</button>
+          <button type="button" id="prepWithdrawDone">已通知</button>
+        </div>
+        <textarea id="prepWithdrawText" rows="3" aria-label="撤下通知预览，可手动复制" readonly></textarea>
+        <p>请另行发送并让原队回读。「已通知」只清本页提醒。</p>
+      </div>
       <div class="prep-send"><select id="prepTeam" aria-label="简报接收小队"></select><button type="button" id="prepCopy">复制简报</button></div>
       <div id="prepPreview" aria-label="本队简报预览" hidden></div>
       <div id="prepReceipt" hidden>
