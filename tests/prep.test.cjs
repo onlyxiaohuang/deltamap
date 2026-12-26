@@ -121,6 +121,26 @@ test('Substitutions preserve separators and shared coaching duties, and flag wri
   assert(P.substitution(text+'\nC队 alex','小林','Lee').error);
   assert(P.substitution(text,'A队','小马').error);
 });
+test('Round journal keeps both sides on the same map and never infers a series winner',()=>{
+  const maps=[{id:'dc',name:'断层'},{id:'ljd',name:'临界点'}];
+  const rows=[
+    ['dc','attack','win'],['dc','defense','win'],
+    ['ljd','attackAlt','loss'],['ljd','defense','win']
+  ].map(([id,plan,result],i)=>P.roundEntry({mode:'king',id,plan},result,i===2?'  B区\n 回拉  ':''));
+  const restored=P.readRounds(JSON.stringify(rows),maps);
+  assert.equal(P.formatRounds(restored,maps),[
+    '第1局 · 断层 · 进攻主案 · 胜','第2局 · 断层 · 防守主案 · 胜',
+    '第3局 · 临界点 · 进攻备选 · 负 · B区 回拉','第4局 · 临界点 · 防守主案 · 胜'
+  ].join('\n'));
+  assert.equal(P.roundEntry({mode:'occupy',id:'dc',plan:'attack'},'win'),null);
+  assert.equal(P.roundEntry({mode:'king',id:'dc',plan:''},'loss'),null);
+  const current={mode:'king',id:'dc',plan:'defenseAlt'};
+  assert.equal(P.roundEntry(current,'constructor'),null);
+  assert.equal(P.roundEntry(current,'pending','x'.repeat(200)).note.length,120);
+  for(const raw of ['?','{}','[null]',JSON.stringify([{...rows[0],id:'removed'}]),JSON.stringify(Array(41).fill(rows[0]))]){
+    assert.throws(()=>P.readRounds(raw,maps));
+  }
+});
 test('HTML and launcher load the same offline scripts in dependency order',()=>{
   const html=read('index.html'),launcher=read(fs.existsSync(path.join(root,'launcher/Program.Pro.cs'))?'launcher/Program.Pro.cs':'launcher/Program.cs');
   for(const f of ['assets/prep.css','assets/prep.js','assets/veto.js','assets/veto.css']){

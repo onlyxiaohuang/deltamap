@@ -214,6 +214,132 @@
     }
     return {remember,compare};
   }
+  const outcomes={win:'胜',loss:'负',draw:'平',pending:'待定'};
+  const matchKey='deltamap-rounds-v1';
+  function roundEntry(s,result,note){
+    if(s.mode!=='king'||!Object.hasOwn(names,s.plan)||!Object.hasOwn(outcomes,result))return null;
+    return {id:s.id,plan:s.plan,result,note:String(note||'').replace(/\s+/g,' ').trim().slice(0,120)};
+  }
+  function readRounds(raw,maps){
+    const rows=JSON.parse(raw||'[]');
+    if(!Array.isArray(rows)||rows.length>40)throw Error('invalid match');
+    return rows.map(r=>{
+      const row=r&&roundEntry({id:r.id,mode:'king',plan:r.plan},r.result,r.note);
+      if(!row||typeof r.plan!=='string'||typeof r.result!=='string'||typeof r.note!=='string'||
+        !maps.some(m=>m.id===row.id))throw Error('invalid round');
+      return row;
+    });
+  }
+  function formatRounds(rows,maps){
+    const titles=new Map(maps.map(m=>[m.id,m.name]));
+    return rows.map((r,i)=>[
+      '第'+(i+1)+'局',titles.get(r.id),label(r.plan),outcomes[r.result],r.note
+    ].filter(Boolean).join(' · ')).join('\n');
+  }
+  // Only the explicit switch changes the shared board. The match log stays local.
+  function matchPanel(get,api,close,changed,view){
+    const outcome=get('prepOutcome'),note=get('prepNote'),record=get('prepRecord'),flip=get('prepFlip');
+    const list=get('prepRoundList'),msg=get('prepRoundMessage'),manual=get('prepRoundText');
+    const undo=get('prepUndoRound'),copy=get('prepCopyRounds'),clear=get('prepNewMatch');
+    let rows=[],raw=null,volatile=false,invalid=false,backup=null,context='';
+    function load(){
+      if(volatile)return;
+      try{
+        const next=localStorage.getItem(matchKey);
+        if(next===raw)return;
+        raw=next;
+      }
+      catch{volatile=true;return}
+      try{rows=readRounds(raw,api.maps);invalid=false}
+      catch{invalid=true;rows=[]}
+    }
+    function save(next){
+      if(!volatile){
+        try{
+          if(localStorage.getItem(matchKey)!==raw){
+            load();backup=null;render('记录已在其他页面更改，请核对后重试。');return false;
+          }
+          const text=JSON.stringify(next);
+          localStorage.setItem(matchKey,text);raw=text;
+        }catch{volatile=true}
+      }
+      rows=next;return true;
+    }
+    let displayed;
+    function render(message=''){
+      const s=view(),valid=s.mode==='king'&&!!side(s.plan);
+      const target=side(s.plan)==='attack'?'defense':'attack';
+      const map=api.maps.find(m=>m.id===s.id).name;
+      get('prepRoundTitle').textContent=valid?
+        map+' · '+label(s.plan)+'。记录只存本机，不改禁选。'+
+          (window.DeltaReceipts?.room()?'换边将切换房间画板。':'换边只切画板，不会自动记局。'):
+        '请选择胜者为王的进攻或防守方案后再记局。已有记录可复制。';
+      const counts=valid?totals(s.project,s.id,'king',target):[];
+      flip.textContent=valid?'换到'+label(target)+(counts.some(Boolean)?' · '+counts[2]+' 张任务卡':' · 空方案'):'换边';
+      flip.disabled=!valid||!api.editable();
+      record.disabled=!valid||invalid||rows.length>=40;
+      outcome.disabled=note.disabled=record.disabled;
+      if(rows!==displayed){
+        list.hidden=!rows.length;
+        list.textContent=formatRounds(rows,api.maps);
+        manual.hidden=true;
+        displayed=rows;
+      }
+      undo.disabled=copy.disabled=!rows.length;
+      clear.disabled=!rows.length&&!backup;
+      clear.textContent=backup?'恢复上场':'新比赛';
+      msg.textContent=[message,invalid?'本机对局记录无法读取，已保留原数据。':'',
+        volatile?'仅保留到关闭页面，请复制留存。':'',rows.length>=40?'已满 40 局，请先复制再开新比赛。':''].filter(Boolean).join(' ');
+    }
+    function resetDraft(){note.value=outcome.value=''}
+    function refresh(){
+      const s=view(),key=JSON.stringify([s.id,s.mode,s.plan,window.DeltaReceipts?.room()||'']);
+      if(context!==key){context=key;resetDraft();manual.hidden=true}
+      const prev=raw;load();if(prev!==raw)backup=null;
+      render();
+    }
+    record.onclick=()=>{
+      if(record.disabled)return;
+      const row=roundEntry(view(),outcome.value,note.value);
+      if(!row){msg.textContent='请选择我方本局结果。';return}
+      if(!save([...rows,row]))return;
+      backup=null;resetDraft();render('已记录第 '+rows.length+' 局。');
+      list.scrollTop=list.scrollHeight;
+    };
+    flip.onclick=()=>{
+      if(flip.disabled||!api.editable())return;
+      if(changed()){msg.textContent='请先保存或还原名单。';return}
+      if(outcome.value||note.value.trim()){msg.textContent='请先记本局，或清空结果和复盘后换边。';return}
+      const s=api.state();
+      if(s.mode!=='king'||s.id!==view().id||s.plan!==view().plan||!side(s.plan))return;
+      close();api.choose(side(s.plan)==='attack'?'defense':'attack');
+    };
+    undo.onclick=()=>{
+      if(!rows.length||!save(rows.slice(0,-1)))return;
+      render('已撤销末局。');
+    };
+    clear.onclick=()=>{
+      if(clear.disabled)return;
+      if(outcome.value||note.value.trim()){msg.textContent='请先记本局，或清空结果和复盘。';return}
+      const prev=rows;
+      if(!save(backup||[]))return;
+      backup=prev.length?prev:null;
+      render(backup?'已开新比赛。记入第一局前可恢复上场。':'已恢复上场。');
+    };
+    copy.onclick=async()=>{
+      if(!rows.length)return;
+      manual.hidden=true;
+      const source=rows,text='对局记录 · 我方视角\n'+list.textContent;
+      try{
+        await navigator.clipboard.writeText(text);
+        if(rows===source)msg.textContent='对局记录已复制。';
+      }catch{
+        if(rows!==source)return;
+        manual.hidden=false;manual.value=text;manual.select();msg.textContent='请手动复制选中文本。';
+      }
+    };
+    return {refresh,resetDraft};
+  }
   function attach(api){
     const get=id=>document.getElementById(id);
     const chooser=get('playbook'),dlg=get('prepSheet'),input=get('prepNames'),dst=get('prepCopyTo');
@@ -367,6 +493,7 @@
       get('prepCopyRow').hidden=!api.editable()||!current.some(Boolean);
       get('prepCopyHint').textContent=available.length?'复制本图所有层，任务状态重置为待命。仅可复制到空方案。':'没有空方案，不会覆盖已有内容。';
       view=s;inspect(s);
+      if(rounds.open)showMatch();
     }
     chooser.onchange=()=>{api.choose(chooser.value);refresh()};
     get('prepOpen').onclick=()=>{
@@ -449,6 +576,14 @@
       if(!view||active?.logKey!==historyKey(view))refresh();
       else showReceipts();
     });
+    const rounds=get('prepRounds');
+    let match;
+    function showMatch(){
+      if(!dlg.open||!rounds.open)return;
+      match??=matchPanel(get,api,()=>dlg.close(),changed,()=>view);
+      match.refresh();
+    }
+    rounds.ontoggle=showMatch;
     const veto=get('prepVeto');
     let mounted=false;
     veto.ontoggle=()=>{
@@ -462,8 +597,9 @@
     };
     return {refresh,reset(){
       if(dlg.open)dlg.close();
+      match?.resetDraft();
       copies=copyLog();rosterDraft=null;active=null;view=null;manual=null;
     }};
   }
-  window.Prep={hydrate,label,side,inPlan,duplicate,totals,roster,substitution,checks,brief,teamBriefs,scopeKey,copyLog,attach};
+  window.Prep={hydrate,label,side,inPlan,duplicate,totals,roster,substitution,checks,brief,teamBriefs,scopeKey,copyLog,roundEntry,readRounds,formatRounds,attach};
 })();

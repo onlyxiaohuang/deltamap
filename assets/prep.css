@@ -30,8 +30,12 @@
 #prepPreview,#prepReceived{max-height:126px;overflow:auto;overflow-wrap:anywhere;white-space:pre-line}
 #prepPreview{margin-top:8px;background:#0c100b;border:1px solid var(--border2);border-radius:5px;padding:8px 10px;line-height:1.65}
 #prepSheet #prepReceived{border-left:2px solid var(--accent);padding:3px 8px;color:#d2e9b2}
-#prepVeto{margin-top:16px;border-top:1px solid var(--border2);padding-top:12px}
-#prepVeto>summary{font-weight:600;cursor:pointer;color:var(--accent)}
+#prepVeto,#prepRounds{margin-top:16px;border-top:1px solid var(--border2);padding-top:12px}
+#prepRounds .prep-send{flex-wrap:wrap}
+#prepNote,#prepRoundText{margin-top:8px}
+#prepRoundList{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.8;max-height:145px;overflow:auto;background:#0c100b;padding:8px 10px}
+#prepSheet #prepRoundMessage{color:var(--accent)}
+#prepVeto>summary,#prepRounds>summary{font-weight:600;cursor:pointer;color:var(--accent)}
 #prepSheet #prepNotice:not(:empty){position:sticky;bottom:0;background:#161d10;padding:8px 10px;border:1px solid #465337;border-radius:5px;overflow-wrap:anywhere}
 #prepSwap{margin-top:12px}
 #prepSwap>summary{cursor:pointer;color:var(--accent);font-weight:600}

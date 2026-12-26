@@ -216,6 +216,26 @@
     <summary>禁选图与首局选边 · 本机</summary>
     <div id="prepVetoBody"></div>
   </details>
+  <details id="prepRounds">
+    <summary>记本局与换边 · 本机</summary>
+    <p id="prepRoundTitle"></p>
+    <div class="prep-send">
+      <select id="prepOutcome" aria-label="我方本局结果">
+        <option value="">本局结果</option><option value="win">胜</option><option value="loss">负</option><option value="draw">平</option><option value="pending">待定</option>
+      </select>
+      <button type="button" id="prepRecord">记本局</button>
+      <button type="button" id="prepFlip"></button>
+    </div>
+    <textarea id="prepNote" aria-label="本局复盘" rows="2" maxlength="120" placeholder="选填进度、耗时或下局调整，例如 B2 失守时由哪队回 B1"></textarea>
+    <pre id="prepRoundList" hidden></pre>
+    <div class="prep-send">
+      <button type="button" id="prepUndoRound">撤销末局</button>
+      <button type="button" id="prepCopyRounds">复制对局记录</button>
+      <button type="button" id="prepNewMatch">新比赛</button>
+    </div>
+    <textarea id="prepRoundText" aria-label="手动复制对局记录" rows="3" readonly hidden></textarea>
+    <p id="prepRoundMessage" role="status"></p>
+  </details>
   <footer id="prepNotice" role="status"></footer>
 </dialog>
 <dialog id="workbench" aria-label="全面战场工具">
