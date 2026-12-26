@@ -3,6 +3,18 @@
   'use strict';
   const manual=['地下','一楼','二楼','三楼','屋顶'].map((label,i)=>({label,id:'manual-'+i}));
   const images=new Map();
+  // Working set only. The full floor atlas stays in the offline package.
+  // Two of the largest packaged floors fit side by side for event comparisons.
+  const maxImages=10,maxPixels=20*1024*1024;
+  let pixels=0;
+  function trimImages(){
+    while(images.size>1&&(images.size>maxImages||pixels>maxPixels)){
+      const oldest=images.keys().next().value,entry=images.get(oldest);
+      images.delete(oldest);
+      pixels-=entry.pixels;
+      entry.refresh=null;
+    }
+  }
   function floors(id){return [...(SceneData.floors[id]||[]),...manual]}
   function phase(id,mode){
     if(mode==='occupy')return null;
@@ -50,16 +62,35 @@
     return ['event','floor'].every(k=>scope[k]?scope[k]===s[k]:includeShared||!s[k]);
   }
   function image(f,refresh){
-    if(!f?.file)return;
-    if(images.has(f.file))return images.get(f.file);
-    const img=new Image(),entry={img,status:'loading'};
-    images.set(f.file,entry);
+    const file=f?.file;
+    if(!file)return;
+    const cached=images.get(file);
+    if(cached){
+      images.delete(file);images.set(file,cached);
+      if(cached.status==='loading')cached.refresh=refresh;
+      return cached;
+    }
+    const img=new Image(),entry={img,status:'loading',pixels:0,refresh};
+    images.set(file,entry);trimImages();
     entry.ready=new Promise(resolve=>{
-      function finish(status){entry.status=status;resolve(status);refresh()}
+      function finish(status){
+        img.onload=img.onerror=null;
+        entry.status=status;
+        // An export may hold the entry after eviction. Resolve it without
+        // putting the old image back or redrawing a different floor.
+        resolve(status);
+        if(images.get(file)!==entry)return;
+        if(status==='ready'){
+          entry.pixels=(img.naturalWidth||0)*(img.naturalHeight||0);
+          pixels+=entry.pixels;trimImages();
+        }
+        const notify=entry.refresh;
+        entry.refresh=null;notify?.();
+      }
       img.onload=()=>finish('ready');
       img.onerror=()=>finish('error');
     });
-    img.src='assets/interiors/'+f.file;
+    img.src='assets/interiors/'+file;
     return entry;
   }
   function overlay(ctx,f,entry,view,opacity){

@@ -9,6 +9,58 @@ for(const name of ['assets/data/scenes.js','squads.js','field-scenes.js']){
   vm.runInNewContext(fs.readFileSync(path.join(base,name),'utf8'),sandbox,{filename:name});
 }
 const {SceneData:{floors,events},FieldScenes:F}=sandbox;
+function interiorCache(){
+  const requests=[],ctx={Image:class{
+    constructor(){requests.push(this)}
+    load(w=2048,h=2048){this.naturalWidth=w;this.naturalHeight=h;this.onload()}
+  }};
+  ctx.window=ctx;
+  vm.runInNewContext(fs.readFileSync(path.join(base,'field-scenes.js'),'utf8'),ctx);
+  return {requests,read:(file,refresh=()=>{})=>ctx.FieldScenes.image({file},refresh)};
+}
+test('Interior cache favors recent floors and caps pixel cost and tiny entries independently',()=>{
+  const {requests,read}=interiorCache();
+  const list=[];
+  for(let i=0;i<5;i++){
+    const entry=read(i+'.webp');
+    entry.img.load();list.push(entry);
+    assert.equal(entry.status,'ready');
+    assert.equal(entry.img.onload,null);
+  }
+  assert.equal(read('0.webp'),list[0]);
+  read('new.webp').img.load();
+  assert.equal(read('0.webp'),list[0]);
+  assert.equal(read('new.webp').status,'ready');
+  assert.equal(requests.length,6);
+  assert.notEqual(read('1.webp'),list[1],'discard the least recent 16 MiB plan');
+  const tiny=interiorCache();
+  const first=tiny.read('initial');
+  first.img.load(16,16);
+  for(let n=1;n<=10;n++)tiny.read('tiny'+n).img.load(16,16);
+  assert.notEqual(tiny.read('initial'),first);
+  assert.equal(tiny.read('tiny10').status,'ready');
+});
+
+test('Interior cache handles a recent pair, an evicted export, and out-of-order completions',async()=>{
+  const {requests,read}=interiorCache(),calls=[];
+  const pending=read('old',()=>calls.push('stale'));
+  for(let i=0;i<10;i++)read('floor'+i).img.load(256,256);
+  pending.img.load();
+  assert.equal(await pending.ready,'ready','explicit exports can finish after eviction');
+  assert.deepEqual(calls,[]);
+  const one=read('before',()=>calls.push('prior')),two=read('after');
+  assert.equal(read('before',()=>calls.push('latest')),one);
+  two.img.load(3200,3200);one.img.load(3200,3200);
+  assert.deepEqual(calls,['latest']);
+  assert.equal(read('after'),two);assert.equal(read('before'),one);
+  assert.equal(requests.length,13);
+  const failed=read('broken',()=>calls.push('error'));
+  failed.img.onerror();assert.equal(await failed.ready,'error');
+  assert.equal(failed.img.onerror,null);
+  assert.equal(read('broken'),failed,'prevent a redraw loop for a missing file');
+  assert.equal(calls.at(-1),'error');
+});
+
 test('All 17 interior overlays have local WebP files and valid world bounds',()=>{
   const all=Object.values(floors).flat();
   assert.equal(new Set(all.map(f=>f.file)).size,17);
