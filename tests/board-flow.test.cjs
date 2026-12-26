@@ -470,6 +470,54 @@ test('Bench attendance lists available substitutes first without selecting or sh
  get('#prepClose').click();
 });
 
+test('Local radio checks follow the team and the named starter without marking attendance',async()=>{
+ const board=start(),at=id=>get('#prep'+id),box=at('Comms'),title=at('CommsTitle');
+ const names=at('Names'),rows=at('CommsList'),retry=at('CommsRetry');
+ const change=text=>{names.value=text;names.oninput()};
+ const save=text=>{change(text);at('Save').click()};
+ const expand=()=>{box.open=true;box.ontoggle()};
+ const line=(team,i)=>rows.children.find(r=>r.children[0].textContent.startsWith(team)).children[i+1].children;
+ const choose=(row,nick)=>{row[1].value=nick;row[1].onchange()};
+ at('Open').click();
+ const original='A队 红 蓝 白\nB队 黑\n替补 黄\n教练 绿';
+ save(original);
+ assert(!box.hidden);assert.equal(rows.children.length,0);
+ const state=JSON.stringify(board.project());
+ expand();assert.equal(rows.children.length,2);assert.equal(rows.children[1].children.length,2);
+ assert.match(title.textContent,/主 0\/2 · 备 0\/1/);
+ const a=line('A',0),b=line('A',1),one=line('B',0);
+ assert.deepEqual(a[1].options.map(o=>o.value),['','红','蓝','白']);
+ assert(a[2].disabled);choose(a,'红');a[2].click();
+ assert.equal(a[2].textContent,'已互通');
+ assert(b[1].options.find(o=>o.value==='红').disabled);
+ choose(b,'红');assert.equal(b[1].value,'');assert(b[2].disabled);
+ choose(b,'蓝');b[2].click();choose(one,'黑');one[2].click();
+ assert.match(title.textContent,/主 2\/2 · 备 1\/1/);
+ assert.match(at('RollSummary').textContent,/已到 0\/4/);
+ assert.equal(JSON.stringify(board.project()),state);
+ choose(a,'白');assert.match(title.textContent,/主 1\/2 · 备 1\/1/);
+ a[2].click();change(original+' 临时');
+ assert(retry.disabled);assert.equal(rows.children.length,0);
+ b[2].click();choose(a,'蓝');at('Discard').click();
+ assert.match(title.textContent,/主 2\/2 · 备 1\/1/);
+ save('B队 黑\nA小队 白 红 蓝\n替补 黄');
+ assert.match(title.textContent,/主 2\/2 · 备 1\/1/);
+ save('A队 红 蓝 黄\nB队 黑 白');
+ assert.match(title.textContent,/主 1\/2 · 备 1\/2/);
+ assert.equal(line('A',0)[1].value,'');assert.equal(line('B',1)[1].value,'');
+ save(original);assert.equal(line('A',0)[1].value,'');
+ assert.equal(line('A',1)[2].textContent,'已互通');
+ retry.click();assert.match(title.textContent,/主 0\/2 · 备 0\/1/);
+ assert.equal(line('A',1)[1].value,'蓝');assert(retry.disabled);
+ line('A',1)[2].click();
+ const data=JSON.stringify(board.project());
+ at('Close').click();at('Open').click();assert.match(title.textContent,/备 1\/1/);
+ at('Close').click();await board.importFile({text:async()=>data});at('Open').click();
+ assert.match(title.textContent,/主 0\/2 · 备 0\/1/);
+ expand();assert.equal(line('A',1)[1].value,'');
+ at('Close').click();
+});
+
 test('Late tiles settle without repainting old views or annotations',async()=>{
  const frames=[],loading=new Elem();
  loading.lastElementChild=new Elem();

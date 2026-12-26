@@ -646,13 +646,112 @@
       if(draft&&draft.room!==room())resetDraft();
     }};
   }
+  // Manual two-way checks are local to this page. Only build the controls on demand.
+  function commsCheck(get){
+    const box=get('prepComms'),title=get('prepCommsTitle'),list=get('prepCommsList');
+    const note=get('prepCommsNote'),retry=get('prepCommsRetry');
+    const contacts=new Map();
+    let saved,locked=true,revision=0;
+    function reset(){
+      contacts.clear();saved=null;locked=true;revision++;
+      box.open=false;box.hidden=true;list.replaceChildren();
+      title.textContent='联络试音';note.textContent='';retry.disabled=true;
+    }
+    function summary(){
+      let main=0,backup=0,teams=0,pairs=0;
+      for(const [key,{members}] of saved.squads){
+        if(!members.length)continue;
+        const pair=contacts.get(key);
+        teams++;if(members.length>1)pairs++;
+        if(pair?.[0]?.ok)main++;
+        if(pair?.[1]?.ok)backup++;
+      }
+      title.textContent='联络试音 · 主 '+main+'/'+teams+(pairs?' · 备 '+backup+'/'+pairs:'');
+      retry.disabled=!main&&!backup;
+    }
+    function row(key,{team,members}){
+      const group=document.createElement('div'),head=document.createElement('strong');
+      head.textContent=team+(members.length===1?' · 单人队':'');group.append(head);
+      const pair=contacts.get(key)||[null,null],version=revision;
+      const current=()=>!locked&&box.open&&get('prepSheet').open&&revision===version;
+      const controls=[];
+      function refresh(report=true){
+        for(const [i,{pick,mark}] of controls.entries()){
+          const entry=pair[i];
+          pick.value=entry?.id||'';
+          for(const option of pick.options)option.disabled=option.value===pair[1-i]?.id;
+          mark.disabled=!entry;
+          mark.textContent=entry?.ok?'已互通':'待试音';
+          mark.setAttribute('aria-pressed',String(!!entry?.ok));
+        }
+        if(report)summary();
+      }
+      for(const [i,role] of ['主','备'].entries()){
+        if(i>=members.length)break;
+        const line=document.createElement('div'),label=document.createElement('span');
+        const pick=document.createElement('select'),mark=document.createElement('button');
+        label.textContent=role;line.className='prep-send';mark.type='button';
+        pick.setAttribute('aria-label',team+' '+role+'联络人');
+        mark.setAttribute('aria-label',team+' '+role+'联络人双向试音');
+        pick.add(new Option('选择队员',''));
+        for(const name of members)pick.add(new Option(name,name.toUpperCase()));
+        pick.onchange=()=>{
+          if(!current())return;
+          const id=pick.value;
+          if(!id)pair[i]=null;
+          else if(id!==pair[1-i]?.id&&id!==pair[i]?.id&&members.some(n=>n.toUpperCase()===id)){
+            pair[i]={id,ok:false};
+          }
+          if(pair[0]||pair[1])contacts.set(key,pair);else contacts.delete(key);
+          refresh();
+        };
+        mark.onclick=()=>{
+          if(!current()||!pair[i])return;
+          pair[i].ok=!pair[i].ok;refresh();
+        };
+        controls.push({pick,mark});line.append(label,pick,mark);group.append(line);
+      }
+      refresh(false);list.append(group);
+    }
+    function draw(){
+      revision++;list.replaceChildren();
+      if(!saved||locked){
+        title.textContent='联络试音';retry.disabled=true;
+        note.textContent='请先保存或还原名单，再核对联络人。';return;
+      }
+      summary();
+      note.textContent='指挥报点，队员复述。双方听清后点「待试音」，再点可撤回。只在本页手记，不开麦。单人队只核主联络人。';
+      if(box.open)for(const [key,squad] of saved.squads)if(squad.members.length)row(key,squad);
+    }
+    box.ontoggle=draw;
+    retry.onclick=()=>{
+      if(!box.open||locked||retry.disabled)return;
+      for(const pair of contacts.values())for(const p of pair)if(p)p.ok=false;
+      draw();
+    };
+    function sync(roster,editing){
+      saved=roster;locked=editing;box.hidden=!saved.players.size;
+      for(const [key,pair] of contacts){
+        const members=saved.squads.get(key)?.members||[];
+        for(const [i,p] of pair.entries()){
+          if(p&&(i>=members.length||!members.some(n=>n.toUpperCase()===p.id)))pair[i]=null;
+        }
+        if(!pair[0]&&!pair[1])contacts.delete(key);
+      }
+      draw();
+    }
+    return {sync,reset};
+  }
+
   // Check-in is a coach's local observation, separate from connection and receipt state.
   function rollCall(get,onBenchChange){
+    const comms=commsCheck(get);
     const box=get('prepRoll'),list=get('prepRollList'),bench=get('prepBenchList');
     const summary=get('prepRollSummary'),note=get('prepRollNote'),clear=get('prepRollClear');
     let seen=new Set(),ready=new Set(),previous=null,context=null,saved=null,dirty=false;
     let lastText,renderId=0;
     function reset(){
+      comms.reset();
       seen.clear();ready.clear();previous=null;context=null;saved=null;box.open=false;
       renderId++;list.replaceChildren();bench.replaceChildren();box.hidden=true;
     }
@@ -717,6 +816,7 @@
       }
       dirty=editing;
       box.hidden=!saved.players.size&&!saved.bench.length;
+      comms.sync(saved,dirty);
       draw();
     }
     return {sync,reset,available:nick=>!dirty&&ready.has(nick.toUpperCase())};

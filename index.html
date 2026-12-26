@@ -13,7 +13,7 @@
 <div class="app-shell">
   <header class="topbar">
     <button class="icon-btn" id="mapPanelButton" aria-label="展开或收起地图列表" title="展开或收起地图列表" aria-controls="mapPanel" aria-expanded="true"><i data-lucide="panel-left"></i></button>
-    <a class="brand" href="#" aria-label="DeltaMap"><span class="brand-mark">Δ</span><span class="brand-copy"><b>DELTAMAP</b><small>战术地图 v1.13.0</small></span></a>
+    <a class="brand" href="#" aria-label="DeltaMap"><span class="brand-mark">Δ</span><span class="brand-copy"><b>DELTAMAP</b><small>战术地图 v1.14.0</small></span></a>
     <div class="topbar-divider"></div><div class="map-heading"><span class="mode-label">全面战场</span><strong id="currentMapTitle">攀升</strong></div>
     <div class="save-state" id="saveState" aria-live="polite"><span class="save-dot"></span><span>已保存</span></div>
     <div class="topbar-actions">
@@ -191,6 +191,12 @@
         <div id="prepRollList" class="prep-roll-list"></div>
         <div id="prepBenchList" class="prep-roll-list"></div>
         <button id="prepRollClear" type="button" disabled>重新点名</button>
+      </details>
+      <details id="prepComms" hidden>
+        <summary id="prepCommsTitle">联络试音</summary>
+        <p id="prepCommsNote"></p>
+        <div id="prepCommsList"></div>
+        <button id="prepCommsRetry" type="button" disabled>重新试音</button>
       </details>
       <details id="prepSwap" hidden>
         <summary>替补换人</summary>

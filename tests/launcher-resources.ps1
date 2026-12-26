@@ -42,6 +42,27 @@ try {
     [IO.File]::WriteAllText((Join-Path $root $empty),"")
     $repairEmpty = Invoke-ResourceSetup
     Test-MatchingAsset $empty
+    # Nonempty, truncated files also need repair when the version marker is valid.
+    $short = "assets/maps/map_jzt/4_5_7.jpg"
+    $plan = "assets/interiors/pc-a-section.webp"
+    $scriptFile = "assets/prep.js"
+    foreach ($relative in @($short, $plan, $scriptFile)) {
+        $file = Join-Path $root $relative
+        $stream = [IO.File]::OpenWrite($file)
+        try { $stream.SetLength($stream.Length - 1) } finally { $stream.Dispose() }
+        $elapsed = Invoke-ResourceSetup
+        Test-MatchingAsset $relative
+        Write-Output "Restored $relative after truncation in $elapsed ms"
+    }
+    # Simulate a public upgrade. Keep unchanged images, replace an equal-size stale one.
+    $damaged = Join-Path $root $short
+    $bytes = [IO.File]::ReadAllBytes($damaged)
+    $bytes[0] = $bytes[0] -bxor 1
+    [IO.File]::WriteAllBytes($damaged,$bytes)
+    [IO.File]::WriteAllText($mark,"old-build")
+    $upgrade = Invoke-ResourceSetup
+    Test-MatchingAsset $short
+    Write-Output "Upgrade $upgrade ms, equal-length stale tile replaced"
     if ([IO.File]::GetLastWriteTimeUtc($valid) -ne $stamp) { throw "Rewrote a valid tile" }
     Test-MatchingAsset "assets/prep.js"
     Test-MatchingAsset "app.js"

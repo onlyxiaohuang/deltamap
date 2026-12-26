@@ -8,8 +8,8 @@ using System.Reflection;
 [assembly: AssemblyProduct("DeltaMap 战术地图")]
 [assembly: AssemblyDescription("轻量化三角洲全面战场地图编辑工具")]
 [assembly: AssemblyCompany("JDI")]
-[assembly: AssemblyVersion("1.13.0.0")]
-[assembly: AssemblyFileVersion("1.13.0.0")]
+[assembly: AssemblyVersion("1.14.0.0")]
+[assembly: AssemblyFileVersion("1.14.0.0")]
 
 internal static class Program
 {
@@ -56,66 +56,96 @@ internal static class Program
             {
                 string marker = Path.Combine(root, ".version");
                 bool current = File.Exists(marker) && File.ReadAllText(marker) == version;
-                if (current && RuntimeComplete(root)) return;
-
-                Directory.CreateDirectory(root);
-                // On upgrade the old version must not accept a partially refreshed folder.
-                if (!current && File.Exists(marker)) File.Delete(marker);
                 using (Stream input = assembly.GetManifestResourceStream("DeltaMap.package.zip"))
                 {
                     if (input == null) throw new InvalidOperationException("EXE 中缺少地图资源包。");
-                    ExtractPackage(input, root, current);
+                    using (var zip = new ZipArchive(input, ZipArchiveMode.Read))
+                    {
+                        if (current && RuntimeComplete(root, zip)) return;
+                        Directory.CreateDirectory(root);
+                        // A previous version must not use a partially refreshed folder.
+                        if (!current && File.Exists(marker)) File.Delete(marker);
+                        ExtractPackage(zip, root, current);
+                        if (!RuntimeComplete(root, zip)) throw new InvalidOperationException("内置资源解包不完整，请检查磁盘空间或文件占用后重试。");
+                    }
                 }
-                if (!RuntimeComplete(root)) throw new InvalidOperationException("内置资源解包不完整，请检查磁盘空间或文件占用后重试。");
                 File.WriteAllText(marker, version);
             }
             finally { gate.ReleaseMutex(); }
         }
     }
 
-    private static void ExtractPackage(Stream input, string root, bool repair)
+    // During an upgrade a different image may have exactly the old length.
+    // Reuse only identical image bytes. Other assets always follow the new release.
+    private static bool SameImage(ZipArchiveEntry entry, string path, byte[] packed, byte[] cached)
+    {
+        using (Stream source = entry.Open())
+        using (Stream local = File.OpenRead(path))
+        {
+            int n;
+            while ((n = source.Read(packed, 0, packed.Length)) > 0)
+            {
+                int offset = 0;
+                while (offset < n)
+                {
+                    int count = local.Read(cached, offset, n - offset);
+                    if (count == 0) return false;
+                    offset += count;
+                }
+                for (int j = 0; j < n; j++)
+                    if (packed[j] != cached[j]) return false;
+            }
+            return local.Position == entry.Length && local.Position == local.Length;
+        }
+    }
+
+    private static void ExtractPackage(ZipArchive zip, string root, bool repair)
     {
         string prefix = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         var folders = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
         byte[] buffer = new byte[65536];
-        using (var zip = new ZipArchive(input, ZipArchiveMode.Read, true))
+        byte[] cached = repair ? null : new byte[buffer.Length];
+        foreach (ZipArchiveEntry entry in zip.Entries)
         {
-            foreach (ZipArchiveEntry entry in zip.Entries)
+            if (entry.Name.Length == 0) continue;
+            string target = Path.GetFullPath(Path.Combine(prefix, entry.FullName));
+            if (!target.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("内置资源路径无效。");
+            var file = new FileInfo(target);
+            if (file.Exists && file.Length == entry.Length)
             {
-                if (entry.Name.Length == 0) continue;
-                string target = Path.GetFullPath(Path.Combine(prefix, entry.FullName));
-                if (!target.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException("内置资源路径无效。");
-                var file = new FileInfo(target);
-                if (repair && file.Exists && file.Length == entry.Length) continue;
-                string folder = file.DirectoryName;
-                if (folders.Add(folder)) Directory.CreateDirectory(folder);
-                // Write new files directly. Repairs and upgrades replace each existing
-                // file only when the whole entry has been written successfully.
-                string part = file.Exists || repair ? target + ".partial" : target;
-                bool created = false;
-                try
-                {
-                    using (Stream source = entry.Open())
-                    using (FileStream output = new FileStream(part, part == target ? FileMode.CreateNew : FileMode.Create, FileAccess.Write))
-                    {
-                        created = true;
-                        int count;
-                        while ((count = source.Read(buffer, 0, buffer.Length)) > 0) output.Write(buffer, 0, count);
-                        if (output.Length != entry.Length) throw new InvalidDataException("内置资源长度错误。");
-                    }
-                    if (part != target)
-                    {
-                        if (file.Exists) File.Replace(part, target, null);
-                        else File.Move(part, target);
-                    }
-                }
-                catch { if (created && File.Exists(part)) File.Delete(part); throw; }
+                if (repair) continue;
+                if ((entry.FullName.StartsWith("assets/maps/", StringComparison.Ordinal) ||
+                     entry.FullName.StartsWith("assets/interiors/", StringComparison.Ordinal)) &&
+                    SameImage(entry, target, buffer, cached)) continue;
             }
+            string folder = file.DirectoryName;
+            if (folders.Add(folder)) Directory.CreateDirectory(folder);
+            // Write new files directly. Repairs and upgrades replace each existing
+            // file only when the whole entry has been written successfully.
+            string part = file.Exists || repair ? target + ".partial" : target;
+            bool created = false;
+            try
+            {
+                using (Stream source = entry.Open())
+                using (FileStream output = new FileStream(part, part == target ? FileMode.CreateNew : FileMode.Create, FileAccess.Write))
+                {
+                    created = true;
+                    int count;
+                    while ((count = source.Read(buffer, 0, buffer.Length)) > 0) output.Write(buffer, 0, count);
+                    if (output.Length != entry.Length) throw new InvalidDataException("内置资源长度错误。");
+                }
+                if (part != target)
+                {
+                    if (file.Exists) File.Replace(part, target, null);
+                    else File.Move(part, target);
+                }
+            }
+            catch { if (created && File.Exists(part)) File.Delete(part); throw; }
         }
     }
 
-    private static bool RuntimeComplete(string root)
+    private static bool RuntimeComplete(string root, ZipArchive zip)
     {
         string[] required =
         {
@@ -286,8 +316,9 @@ internal static class Program
         };
         foreach (string relative in required)
         {
-            string path = Path.Combine(root, relative);
-            if (!File.Exists(path) || new FileInfo(path).Length == 0) return false;
+            var file = new FileInfo(Path.Combine(root, relative));
+            var entry = zip.GetEntry(relative.Replace('\\', '/'));
+            if (entry == null || !file.Exists || file.Length == 0 || file.Length != entry.Length) return false;
         }
 
         // Enumerating each folder returns sizes with the names. Avoid thousands
@@ -305,8 +336,12 @@ internal static class Program
             var dir = new DirectoryInfo(Path.Combine(root, "assets", "maps", folder));
             if (!dir.Exists) return false;
             var seen = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string prefix = "assets/maps/" + folder + "/";
             foreach (FileInfo tile in dir.EnumerateFiles("4_*.jpg"))
-                if (tile.Length > 0) seen.Add(tile.Name);
+            {
+                var entry = zip.GetEntry(prefix + tile.Name);
+                if (entry != null && tile.Length > 0 && tile.Length == entry.Length) seen.Add(tile.Name);
+            }
             if (!seen.IsSupersetOf(requiredTiles)) return false;
         }
         return true;
