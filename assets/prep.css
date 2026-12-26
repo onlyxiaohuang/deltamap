@@ -51,11 +51,11 @@
 #prepPoints>summary{cursor:pointer;color:var(--accent);font-weight:600}
 #prepSheet #prepPointsText{white-space:pre-line;max-height:165px;overflow:auto;color:var(--text);border-left:2px solid #56673c;padding-left:8px}
 #prepRoll,#prepSwap{margin-top:12px}
-#prepRollList>div{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:8px;overflow-wrap:anywhere}
-#prepRollList strong{font-size:12px}
-#prepSheet #prepRollList button{padding:4px 7px;max-width:100%;overflow-wrap:anywhere;font-size:12px}
-#prepSheet #prepRollList button[aria-pressed=true]{background:#27331c;border-color:var(--accent);color:var(--accent)}
-#prepRollList button[aria-pressed=true]::before{content:"✓ "}
+.prep-roll-list>div{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:8px;overflow-wrap:anywhere}
+.prep-roll-list strong{font-size:12px}
+#prepSheet .prep-roll-list button{padding:4px 7px;max-width:100%;overflow-wrap:anywhere;font-size:12px}
+#prepSheet .prep-roll-list button[aria-pressed=true]{background:#27331c;border-color:var(--accent);color:var(--accent)}
+.prep-roll-list button[aria-pressed=true]::before{content:"✓ "}
 #prepRoll>summary,#prepSwap>summary{cursor:pointer;color:var(--accent);font-weight:600}
 #prepSwap .prep-send{margin-top:8px}
 #prepSwap select{flex:1}

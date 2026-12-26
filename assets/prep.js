@@ -570,72 +570,79 @@
     }};
   }
   // Check-in is a coach's local observation, separate from connection and receipt state.
-  function rollCall(get){
-    const box=get('prepRoll'),list=get('prepRollList'),summary=get('prepRollSummary');
-    const note=get('prepRollNote'),clear=get('prepRollClear');
-    let seen=new Set(),previous=null,context=null,saved=null,dirty=false;
+  function rollCall(get,onBenchChange){
+    const box=get('prepRoll'),list=get('prepRollList'),bench=get('prepBenchList');
+    const summary=get('prepRollSummary'),note=get('prepRollNote'),clear=get('prepRollClear');
+    let seen=new Set(),ready=new Set(),previous=null,context=null,saved=null,dirty=false;
+    let lastText,renderId=0;
     function reset(){
-      seen.clear();previous=null;context=null;saved=null;box.open=false;
-      list.replaceChildren();box.hidden=true;
+      seen.clear();ready.clear();previous=null;context=null;saved=null;box.open=false;
+      renderId++;list.replaceChildren();bench.replaceChildren();box.hidden=true;
+    }
+    function addRow(parent,team,names,checked){
+      if(!names.length)return;
+      const row=document.createElement('div'),label=document.createElement('strong'),revision=renderId;
+      label.textContent=team;row.append(label);
+      for(const nick of names){
+        const id=nick.toUpperCase(),button=document.createElement('button');
+        button.type='button';button.textContent=nick;
+        button.setAttribute('aria-label',team+' '+nick+' 到场');
+        button.setAttribute('aria-pressed',String(checked.has(id)));
+        button.onclick=()=>{
+          if(dirty||revision!==renderId)return;
+          previous=null;
+          if(checked.has(id))checked.delete(id);else checked.add(id);
+          button.setAttribute('aria-pressed',String(checked.has(id)));
+          update();
+          if(checked===ready)onBenchChange();
+        };
+        row.append(button);
+      }
+      parent.append(row);
     }
     function draw(){
-      list.replaceChildren();
+      renderId++;list.replaceChildren();bench.replaceChildren();
       clear.disabled=true;
       if(!saved||dirty){
         clear.textContent='重新点名';
         summary.textContent='首发点名 · 仅本页';
-        note.textContent='请先保存或还原名单，再按首发点名。';return;
+        note.textContent='请先保存或还原名单，再按名单点名。';return;
       }
       update();
-      note.textContent='手动勾选已到场的首发。仅在本页保留，不随战术或房间共享。';
+      note.textContent='手动勾选到场人员。替补上场后需重新点名。仅在本页保留。';
       if(!box.open)return;
-      for(const {team,members} of saved.squads.values()){
-        if(!members.length)continue;
-        const row=document.createElement('div'),label=document.createElement('strong');
-        label.textContent=team;row.append(label);
-        for(const nick of members){
-          const id=nick.toUpperCase(),button=document.createElement('button');
-          button.type='button';button.textContent=nick;
-          button.setAttribute('aria-label',team+' '+nick+' 到场');
-          button.setAttribute('aria-pressed',String(seen.has(id)));
-          button.onclick=()=>{
-            if(dirty||!saved?.players.has(id))return;
-            previous=null;
-            if(seen.has(id))seen.delete(id);else seen.add(id);
-            button.setAttribute('aria-pressed',String(seen.has(id)));
-            update();
-          };
-          row.append(button);
-        }
-        list.append(row);
-      }
+      for(const {team,members} of saved.squads.values())addRow(list,team,members,seen);
+      addRow(bench,'替补',saved.bench,ready);
     }
     function update(){
       const total=saved.players.size;
-      summary.textContent='首发点名 · 已到 '+seen.size+'/'+total+' · 待核 '+(total-seen.size);
-      clear.disabled=!seen.size&&!previous;
+      summary.textContent='首发点名 · 已到 '+seen.size+'/'+total+' · 待核 '+(total-seen.size)+
+        (saved.bench.length?' · 替补到场 '+ready.size+'/'+saved.bench.length:'');
+      clear.disabled=!seen.size&&!ready.size&&!previous;
       clear.textContent=previous?'恢复点名':'重新点名';
     }
     box.ontoggle=draw;
     clear.onclick=()=>{
       if(dirty||!saved||clear.disabled)return;
-      if(previous){seen=previous;previous=null}
-      else{previous=seen;seen=new Set()}
-      draw();
+      if(previous){({seen,ready}=previous);previous=null}
+      else{previous={seen,ready};seen=new Set();ready=new Set()}
+      draw();onBenchChange();
     };
-    let lastText;
     function sync(room,text,editing){
       if(context!==room){reset();context=room}
       if(saved&&lastText===text&&dirty===editing)return;
       if(!saved||lastText!==text){
         saved=roster(text);lastText=text;previous=null;
+        saved.bench=saved.bench.filter(nick=>!saved.players.has(nick.toUpperCase()));
+        const reserves=new Set(saved.bench.map(nick=>nick.toUpperCase()));
         for(const id of seen)if(!saved.players.has(id))seen.delete(id);
+        for(const id of ready)if(!reserves.has(id))ready.delete(id);
       }
       dirty=editing;
-      box.hidden=!saved.players.size;
+      box.hidden=!saved.players.size&&!saved.bench.length;
       draw();
     }
-    return {sync,reset};
+    return {sync,reset,available:nick=>!dirty&&ready.has(nick.toUpperCase())};
   }
   function attach(api){
     const get=id=>document.getElementById(id);
@@ -658,10 +665,13 @@
     const room=()=>window.DeltaReceipts?.room()||'';
     const historyKey=s=>JSON.stringify([room(),scopeKey(s)]);
     let pending=false,active=null,view=null,manual=null;
-    const attendance=rollCall(get);
+    const attendance=rollCall(get,()=>{
+      if(swap.open&&!swap.hidden)populateBench(roster(input.value),true);
+      else swapText=null;
+    });
     const swap=get('prepSwap'),out=get('prepSwapOut'),sub=get('prepSwapIn');
     const apply=get('prepSwapApply'),impact=get('prepSwapImpact');
-    let swapText=null;
+    let swapText=null,swapDirty=false;
     function previewSwap(){
       if(!view||!swap.open||swap.hidden)return;
       const edited=input.value;
@@ -674,16 +684,25 @@
           ...item.mentions,
           '先替换草稿，点「保存名单」才会生效。'].filter(Boolean).join('\n');
     }
+    function populateBench(r,keepSelection=false){
+      const selected=keepSelection?sub.value:'';
+      sub.replaceChildren(new Option('上场替补',''));
+      const first=[],others=[];
+      for(const nick of r.bench)(attendance.available(nick)?first:others).push(nick);
+      for(const nick of first)sub.add(new Option('已到 · '+nick,nick));
+      for(const nick of others)sub.add(new Option('待核 · '+nick,nick));
+      sub.value=selected;
+    }
     function syncSwap(r){
       swap.hidden=!api.editable()||!r.bench.length||!r.players.size;
       if(swap.hidden||!swap.open)return;
-      if(swapText!==input.value){
-        swapText=input.value;
+      const dirty=changed()||view.text!==baseText;
+      if(swapText!==input.value||swapDirty!==dirty){
+        swapText=input.value;swapDirty=dirty;
         out.replaceChildren(new Option('下场首发',''));
-        sub.replaceChildren(new Option('上场替补',''));
         for(const squad of r.squads.values())for(const nick of squad.members)
           out.add(new Option(squad.team+' · '+nick,nick));
-        for(const nick of r.bench)sub.add(new Option(nick,nick));
+        populateBench(r);
       }
       previewSwap();
     }
@@ -766,7 +785,6 @@
     };
     function inspect(s=view){
       const r=roster(input.value);
-      syncSwap(r);
       const total=r.players.size,gap=20-total;
       const count=gap>0?'缺 '+gap+' 人':gap<0?'超 '+(-gap)+' 人':'已满 20 人';
       get('prepTotal').textContent=total+' / 20 首发'+(s.mode==='king'?'（'+count+'）':'')+
@@ -793,6 +811,7 @@
       const stale=s.text!==baseText;
       const dirty=changed()||stale;
       attendance.sync(room(),s.text,dirty);
+      syncSwap(r);
       active={teams,scope:scopeKey(s),logKey,id:chosen,dirty,removed};
       showWithdrawal();
       copy.disabled=pending||missing||dirty;

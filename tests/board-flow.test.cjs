@@ -220,17 +220,23 @@ test('Board workflow across plans, stages, imports, undo and reload',async()=>{
   roll.open=true;roll.ontoggle();
   assert.match(get('#prepTotal').textContent,/缺 18 人/);
   assert.equal(rollList.children.length,2);assert.equal(checkIn('黄'),undefined);
+  const benchList=get('#prepBenchList');
+  const benchIn=nick=>benchList.children.flatMap(row=>row.children.slice(1)).find(b=>b.textContent===nick);
   const unchanged=JSON.stringify(board.project());
+  const early=benchIn('黄');
+  early.click();assert.match(rollTitle.textContent,/已到 0\/2 · 待核 2 · 替补到场 1\/1/);
+  assert.equal(checkIn('黄'),undefined);
   checkIn('红').click();checkIn('蓝').click();
   assert.match(rollTitle.textContent,/已到 2\/2 · 待核 0/);
-  clearRoll.click();assert.match(rollTitle.textContent,/已到 0\/2/);
-  clearRoll.click();assert.match(rollTitle.textContent,/已到 2\/2/);
+  clearRoll.click();assert.match(rollTitle.textContent,/已到 0\/2.*替补到场 0\/1/);
+  clearRoll.click();assert.match(rollTitle.textContent,/已到 2\/2.*替补到场 1\/1/);
+  early.click();assert.match(rollTitle.textContent,/替补到场 1\/1/);
   assert.equal(JSON.stringify(board.project()),unchanged,'manual check-in stays local');
   get('#prepClose').click();open.click();
   assert.match(rollTitle.textContent,/已到 2\/2/);
   names.value='A队 红 红\nB队 蓝\n教练 教练甲\n替补 黄';names.oninput();
   assert.match(get('#prepTotal').textContent,/缺 18 人/);
-  assert(clearRoll.disabled&&!rollList.children.length);
+  assert(clearRoll.disabled&&!rollList.children.length&&!benchList.children.length);
   names.value='A队 '+Array.from({length:20},(_,i)=>'p'+i).join(' ');names.oninput();
   assert.match(get('#prepTotal').textContent,/已满 20 人/);
   names.value+=' 其他';names.oninput();
@@ -241,7 +247,15 @@ test('Board workflow across plans, stages, imports, undo and reload',async()=>{
     assert(!sw.hidden);sw.open=true;sw.ontoggle();down.value='红';up.value='黄';up.onchange();
     assert(!apply.disabled);assert.match(get('#prepSwapImpact').textContent,/A队.*红.*黄/);
   }
-  pickSwap();apply.click();
+  pickSwap();assert.match(up.options[1].text,/已到.*黄/);
+  sw.open=false;sw.ontoggle();benchIn('黄').click();sw.open=true;sw.ontoggle();
+  assert.match(up.options[1].text,/待核.*黄/);
+  benchIn('黄').click();pickSwap();
+  benchIn('黄').click();
+  assert.equal(up.value,'黄');assert.equal(down.value,'红');
+  assert.match(up.options[1].text,/待核.*黄/);assert(!apply.disabled);
+  benchIn('黄').click();assert.match(up.options[1].text,/已到.*黄/);
+  apply.click();
   assert.equal(names.value,'A队 黄\nB队 蓝\n替补 红');
   assert.equal(board.project().lineup.text,'A队 红\nB队 蓝\n替补 黄');
   get('#prepDiscard').click();assert.equal(names.value,board.project().lineup.text);
@@ -249,10 +263,13 @@ test('Board workflow across plans, stages, imports, undo and reload',async()=>{
   pickSwap();apply.click();get('#prepSave').click();
   assert.match(rollTitle.textContent,/已到 1\/2 · 待核 1/);
   assert(!checkIn('红'));assert(checkIn('黄'));
+  assert.match(rollTitle.textContent,/替补到场 0\/1/);
+  assert(benchIn('红'));assert(!benchIn('黄'));
+  benchIn('红').click();assert.match(rollTitle.textContent,/替补到场 1\/1/);
   checkIn('黄').click();assert.match(rollTitle.textContent,/已到 2\/2/);
   w.DeltaReceipts.room=()=> 'TEST2';
   get('#prepClose').click();open.click();
-  assert.match(rollTitle.textContent,/已到 0\/2/);
+  assert.match(rollTitle.textContent,/已到 0\/2.*替补到场 0\/1/);
   roll.open=true;roll.ontoggle();checkIn('蓝').click();
   assert.equal(board.project().lineup.text,'A队 黄\nB队 蓝\n替补 红');
   if(w.DeltaMapAPI){
@@ -396,6 +413,25 @@ test('Board workflow across plans, stages, imports, undo and reload',async()=>{
   get('#prepClose').click();
  }
  console.log('board smoke passed',w.DeltaMapAPI?'Pro':'Public');
+});
+
+test('Bench attendance lists available substitutes first without selecting or sharing them',()=>{
+ const board=start(),names=get('#prepNames'),sheet=get('#prepSheet'),roll=get('#prepRoll');
+ const swap=get('#prepSwap'),down=get('#prepSwapOut'),up=get('#prepSwapIn'),title=get('#prepRollSummary');
+ get('#prepOpen').click();assert(sheet.open);
+ names.value='A队 甲\n替补 乙 丙 丁 丙 甲\n教练 戊';names.oninput();get('#prepSave').click();
+ roll.open=true;roll.ontoggle();
+ const row=get('#prepBenchList').children[0];
+ assert.deepEqual(row.children.slice(1).map(b=>b.textContent),['乙','丙','丁']);
+ assert.match(title.textContent,/替补到场 0\/3/);
+ const current=JSON.stringify(board.project());
+ swap.open=true;swap.ontoggle();down.value='甲';up.value='乙';
+ row.children[2].click();row.children[3].click();
+ assert.deepEqual(up.options.slice(1).map(o=>o.value),['丙','丁','乙','甲']);
+ assert.equal(up.value,'乙');assert.equal(down.value,'甲');
+ assert.match(title.textContent,/已到 0\/1.*替补到场 2\/3/);
+ assert.equal(JSON.stringify(board.project()),current);
+ get('#prepClose').click();
 });
 
 test('Late tiles settle without repainting old views or annotations',async()=>{
