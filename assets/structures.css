@@ -1,0 +1,33 @@
+#indoorPanel{padding:7px 8px 8px;background:#101a19;border:1px solid #31413e;border-radius:5px;margin-bottom:4px;color:#d2eae5;max-height:min(200px,25vh);overflow:auto;scrollbar-width:thin}
+.indoor-head,.indoor-legend,.indoor-head label,.indoor-locations{display:flex;align-items:center;gap:5px}
+#indoorPanel button{border:1px solid #35534e;border-radius:3px;background:#172a27;color:#a3e6da;padding:3px 5px;font:inherit;line-height:1.27;cursor:pointer}
+#indoorPanel button.indoor-hint{color:#f7ce8b;border-color:#735e3e;background:#2c261c}
+#indoorPanel button:hover:not(:disabled),#indoorPanel button:focus-visible{background:#27483f;color:#fff;border-color:#94e1ce}
+#indoorPanel button:disabled{opacity:.42;cursor:default}
+#indoorPanel .indoor-head button{font:17px/18px Arial,sans-serif;width:22px;height:22px;padding:0}
+.indoor-head strong{flex:1;min-width:0;font-size:12px;color:#ecfaf7;line-height:1.32}
+.indoor-head label{cursor:pointer;font-size:11px;white-space:nowrap}
+.indoor-head input{margin:0;accent-color:#8cdac6}
+.indoor-legend{gap:8px;font-size:11px;margin-top:7px}
+.indoor-legend span:before{display:inline-block;content:"";width:8px;height:8px;margin-right:4px;border:1px solid #79ded1;background:#286e6d}
+.indoor-legend .indoor-gold:before{height:2px;vertical-align:middle;background:#ffcf79;border:0}
+.indoor-legend .indoor-blue:before{background:#103770;border-color:#afd9ff;border-radius:50%}
+.indoor-legend small{margin-left:auto;font:inherit;color:#adbbb7}
+.indoor-locations{flex-wrap:wrap;margin-top:7px;gap:4px}
+.indoor-note{font-size:11px;line-height:1.5;margin-top:6px;color:#b4c6c1}
+#sceneBar:has(#indoorPanel:not([hidden])) .scene-selectors{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}
+@media(max-height:750px){#indoorPanel{max-height:24vh}.indoor-note{font-size:10px}}
+@media(max-height:540px){#indoorPanel{max-height:78px}}
+.indoor-styles{display:flex;border:1px solid #354642;border-radius:4px;margin-top:7px;overflow:hidden}
+#indoorPanel .indoor-styles button{flex:1;padding:5px 3px;border-radius:0;border:0;background:#121c1a;color:#b2c2bc;font-size:11px}
+#indoorPanel .indoor-styles button[aria-pressed=true]{background:#384730;color:#e2f3ab;font-weight:650}
+#indoorPanel .indoor-styles button:hover{background:#32433a;color:white}
+.indoor-legend.plan-key{flex-wrap:wrap;gap:5px 9px;color:#c1ceca}
+.indoor-legend.plan-key span:before{background:#cbc8b8;border:1px solid #dedbce;border-radius:1px}
+.indoor-legend.plan-key .plan-obstacle:before{background:#69787c;border-color:#8d9c9f}
+.indoor-legend.plan-key .plan-up:before{content:'↗';font:14px/10px sans-serif;color:#ffcf79;background:none;border:none}
+.indoor-legend.plan-key .plan-gap:before{background:repeating-linear-gradient(-45deg,#b0976a,#b0976a 1px,#544e41 1px,#544e41 3px);border-color:#b0976a}
+.indoor-legend.plan-key .plan-outline:before{background:#94b6b6;border-color:#93dfdc}
+.indoor-note{overflow-wrap:anywhere}
+@media(min-height:751px){#indoorPanel{max-height:min(256px,29vh)}}
+@media(min-height:655px) and (max-height:750px){#indoorPanel{max-height:30vh}}
